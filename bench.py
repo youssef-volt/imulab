@@ -8,8 +8,13 @@ closed form. If the code changes and the README does not, `git status` says so.
 
 from __future__ import annotations
 
+import base64
 import json
 import pathlib
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 from imulab import filters, motion, sensors
 
@@ -17,6 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 README = ROOT / "README.md"
 DOCS = ROOT / "docs"
 RESULTS = ROOT / "results"
+FIG = ROOT / "figures"
 
 HZ = 200.0
 #: the three estimators, at the settings the tables use
@@ -25,6 +31,45 @@ ESTIMATORS = (
     ("complementary, tau = 1 s", "complementary", {"tau_s": 1.0}),
     ("Mahony, kp = 2, ki = 0.5", "mahony", {"kp": 2.0, "ki": 0.5}),
 )
+
+
+def figure_error():
+    """Error against time for the three estimators on the tumble, and what a bias costs."""
+    traj = motion.TRAJECTORIES["tumble"]
+    samples = sensors.sample(traj, hz=HZ)
+    fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.0), dpi=140)
+    ax = axes[0]
+    for label, kind, kw in ESTIMATORS:
+        errs = filters.run(samples, kind=kind, **kw)
+        t = [r["t"] for r in samples["rows"]]
+        ax.plot(t, errs, lw=1.4, label=label)
+    ax.set_xlabel("time (s)")
+    ax.set_ylabel("attitude error (deg)")
+    ax.set_title("Tumble: error against the closed form")
+    ax.grid(alpha=0.25)
+    ax.legend(frameon=False, fontsize=8)
+
+    ax = axes[1]
+    rows = bias_sweep()
+    ax.plot([r["bias_dps"] for r in rows], [r["complementary_rms_deg"] for r in rows],
+            "o-", lw=1.4, label="complementary, tau = 1 s")
+    ax.plot([r["bias_dps"] for r in rows], [r["mahony_rms_deg"] for r in rows],
+            "s-", lw=1.4, label="Mahony, kp = 2, ki = 0.5")
+    ax.set_xlabel("gyro bias per axis (deg/s)")
+    ax.set_ylabel("rms error on the tumble (deg)")
+    ax.set_title("What a bias costs, and what the integral buys")
+    ax.grid(alpha=0.25)
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    FIG.mkdir(exist_ok=True)
+    path = FIG / "error.png"
+    fig.savefig(path)
+    plt.close(fig)
+    return path
+
+
+def data_uri(path):
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
 def error_table():
@@ -114,9 +159,11 @@ def main():
     replace_block(README, "errors", md_error(errors))
     replace_block(README, "noise", md_noise(noise))
     replace_block(README, "bias", md_bias(bias))
+    fig_path = figure_error()
     (DOCS / "index.html").write_text(
         "<!doctype html><meta charset='utf-8'><title>IMULab</title>"
         "<h1>IMULab</h1><p>Attitude estimation against an analytic truth.</p>"
+        "<img style='width:100%%' src='%s' alt='error against time'>" % data_uri(fig_path) +
         "<h2>Error against the closed form</h2>" + _table(md_error(errors)) +
         "<h2>Sensor noise</h2>" + _table(md_noise(noise)) +
         "<h2>Gyro bias</h2>" + _table(md_bias(bias)))

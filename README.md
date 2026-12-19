@@ -23,6 +23,8 @@ number rather than replaying a saved file.
 | `imulab/sensors.py` | the gyro and accelerometer streams: constant bias, white noise at a stated density |
 | `imulab/filters.py` | gyro-only, complementary, and Mahony with a bias integral |
 
+![Error against the closed form, and what a gyro bias costs](figures/error.png)
+
 ## Error against the closed form
 
 Three trajectories at 200 Hz, gyro bias 0.5 deg/s on each axis, gyro noise 0.2 deg/s/sqrt(Hz),
@@ -72,6 +74,12 @@ filter, because the bias estimate it learns is only as good as the tilt error th
 | 1.0 | 7.62 deg | 3.46 deg |
 | 2.0 | 16.00 deg | 8.60 deg |
 <!-- bias:end -->
+
+The integral is a cost as well as a gain, and the first row says so: with no bias to learn, Mahony is
+2.25 deg against the complementary filter's 0.87, because it is integrating noise. It breaks even
+somewhere between 0.2 and 0.5 deg/s and is worth more the larger the bias gets - at 2 deg/s it is
+8.60 against 16.00, still growing but at half the rate. A bias estimator is only worth having when
+there is a bias, which is the kind of thing a single-row table hides.
 
 ## Limits
 
