@@ -126,7 +126,8 @@ def main():
 
 
 def _table(md):
-    lines = [ln for ln in md.splitlines() if ln.startswith("|")]
+    lines = [ln for ln in md.splitlines()
+             if ln.startswith("|") and not set(ln.replace("|", "").strip()) <= set("-: ")]
     out = ["<table>"]
     for i, ln in enumerate(lines):
         cells = [c.strip() for c in ln.strip("|").split("|")]
