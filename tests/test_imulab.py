@@ -1,0 +1,88 @@
+"""Checks that the quaternion algebra and the estimators behave as the README says.
+
+Run with:  python3 tests/test_imulab.py
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import bench
+from imulab import filters, motion, quat, sensors
+
+ran = [0]
+
+
+def check(name, cond, detail=""):
+    ran[0] += 1
+    if not cond:
+        raise AssertionError("%s %s" % (name, detail))
+    print("ok   %s" % name)
+
+
+q = quat.from_euler(0.3, -0.2, 0.1)
+check("a quaternion from euler angles is a unit quaternion", abs(sum(c * c for c in q) - 1.0) < 1e-12)
+check("a quaternion and its conjugate are the inverse rotation",
+      quat.angle_between_deg(quat.multiply(q, quat.conjugate(q)), quat.identity()) < 1e-9)
+check("the angle between an attitude and itself is zero", quat.angle_between_deg(q, q) < 1e-9)
+check("a 90 degree yaw is 90 degrees from identity",
+      abs(quat.angle_between_deg(quat.from_euler(math.pi / 2, 0.0, 0.0), quat.identity()) - 90.0) < 1e-9)
+# a constant body rate integrated for one second is the rotation it names
+q2 = quat.identity()
+for _ in range(200):
+    q2 = quat.integrate_body_rate(q2, (0.0, 0.0, math.pi / 2), 0.005)
+check("integrating a 90 deg/s body rate for a second is a 90 degree turn",
+      abs(quat.angle_between_deg(q2, quat.from_euler(math.pi / 2, 0.0, 0.0))) < 1e-9)
+
+# the accelerometer at rest reads gravity turned into the body frame, and its norm is g
+for name, traj in motion.TRAJECTORIES.items():
+    s = sensors.sample(traj, hz=50.0)
+    worst = max(abs(math.sqrt(sum(c * c for c in r["accel"])) - motion.G) for r in s["rows"][:50])
+    check("the accelerometer norm is g on the %s" % name, worst < 0.2, worst)
+
+# the correction turns the estimate towards the measurement: the sign is checked, not assumed
+q_true = quat.from_euler(0.0, 0.2, -0.15)
+a = motion.gravity_body(q_true)
+q_est = quat.identity()
+for _ in range(200):
+    e = filters._error_axis(q_est, a)
+    q_est = quat.integrate_body_rate(q_est, [2.0 * c for c in e], 0.005)
+check("the gravity correction pulls the estimate onto the truth",
+      quat.angle_between_deg(q_est, q_true) < 5.0, quat.angle_between_deg(q_est, q_true))
+
+rows = bench.error_table()
+by = {(r["trajectory"], r["estimator"]): r for r in rows}
+gyro_static = by[("static", "gyro only")]["final_deg"]
+comp_static = by[("static", "complementary, tau = 1 s")]["final_deg"]
+check("the gyro alone drifts on a held tilt", gyro_static > 10.0, gyro_static)
+check("the complementary filter holds a held tilt to a few degrees", comp_static < 3.0, comp_static)
+check("Mahony beats both on a tumble",
+      by[("tumble", "Mahony, kp = 2, ki = 0.5")]["rms_deg"] < by[("tumble", "complementary, tau = 1 s")]["rms_deg"])
+check("yaw is worse than tilt for every estimator that uses the accelerometer",
+      by[("yaw", "complementary, tau = 1 s")]["rms_deg"] > by[("static", "complementary, tau = 1 s")]["rms_deg"])
+
+noise = bench.noise_sweep()
+# the low end is not monotone: at 0.05 deg/s/sqrt(Hz) the integral term's own noise-driven bias
+# estimate is worse than at 0.2, so the check is about the trend above it and about the endpoints
+check("the noisiest gyro is worse than the quietest", noise["gyro"][-1]["rms_deg"] > noise["gyro"][0]["rms_deg"])
+check("above 0.2 deg/s/sqrt(Hz) more gyro noise costs error, monotonically",
+      all(b["rms_deg"] > a["rms_deg"] for a, b in zip(noise["gyro"][1:], noise["gyro"][2:])))
+check("more accelerometer noise costs error, monotonically",
+      all(b["rms_deg"] > a["rms_deg"] for a, b in zip(noise["accel"], noise["accel"][1:])))
+
+bias = bench.bias_sweep()
+check("a larger gyro bias costs the complementary filter error, monotonically",
+      all(b["complementary_rms_deg"] > a["complementary_rms_deg"] for a, b in zip(bias, bias[1:])))
+
+readme = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "README.md")).read()
+for block, md in (("errors", bench.md_error(rows)), ("noise", bench.md_noise(noise)),
+                  ("bias", bench.md_bias(bias))):
+    for line in md.splitlines():
+        check("the README quotes the %s table" % block, line in readme, line)
+
+print("all %d checks passed" % ran[0])

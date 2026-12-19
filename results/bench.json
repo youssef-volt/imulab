@@ -1,0 +1,175 @@
+{
+  "hz": 200.0,
+  "errors": [
+    {
+      "trajectory": "static",
+      "estimator": "gyro only",
+      "samples": 4001,
+      "mean_deg": 19.42852391536402,
+      "rms_deg": 19.684388084851594,
+      "max_deg": 24.975802359120827,
+      "final_deg": 24.927924735060643
+    },
+    {
+      "trajectory": "static",
+      "estimator": "complementary, tau = 1 s",
+      "samples": 4001,
+      "mean_deg": 1.6024443074480785,
+      "rms_deg": 1.7250388210761158,
+      "max_deg": 2.703853699923022,
+      "final_deg": 2.6010885761529283
+    },
+    {
+      "trajectory": "static",
+      "estimator": "Mahony, kp = 2, ki = 0.5",
+      "samples": 4001,
+      "mean_deg": 1.5054194522663122,
+      "rms_deg": 1.637741116659615,
+      "max_deg": 2.639632988672323,
+      "final_deg": 2.5421039688758
+    },
+    {
+      "trajectory": "yaw",
+      "estimator": "gyro only",
+      "samples": 8001,
+      "mean_deg": 11.783510288490326,
+      "rms_deg": 11.833499579130573,
+      "max_deg": 14.946896766919183,
+      "final_deg": 14.764254267510236
+    },
+    {
+      "trajectory": "yaw",
+      "estimator": "complementary, tau = 1 s",
+      "samples": 8001,
+      "mean_deg": 6.913217199752368,
+      "rms_deg": 7.207635130849665,
+      "max_deg": 10.822675047089184,
+      "final_deg": 10.765408267530823
+    },
+    {
+      "trajectory": "yaw",
+      "estimator": "Mahony, kp = 2, ki = 0.5",
+      "samples": 8001,
+      "mean_deg": 6.503042740668171,
+      "rms_deg": 7.544818966190505,
+      "max_deg": 13.467803451475897,
+      "final_deg": 13.455817087731793
+    },
+    {
+      "trajectory": "tumble",
+      "estimator": "gyro only",
+      "samples": 8001,
+      "mean_deg": 15.8309281484683,
+      "rms_deg": 16.248602852489917,
+      "max_deg": 23.042032040661947,
+      "final_deg": 11.878312059731433
+    },
+    {
+      "trajectory": "tumble",
+      "estimator": "complementary, tau = 1 s",
+      "samples": 8001,
+      "mean_deg": 3.09730014468319,
+      "rms_deg": 3.4366958762044986,
+      "max_deg": 6.118981410410355,
+      "final_deg": 6.096872233084345
+    },
+    {
+      "trajectory": "tumble",
+      "estimator": "Mahony, kp = 2, ki = 0.5",
+      "samples": 8001,
+      "mean_deg": 1.124327123148712,
+      "rms_deg": 1.2699538856518666,
+      "max_deg": 2.132200404405826,
+      "final_deg": 0.5773424569091549
+    }
+  ],
+  "noise": {
+    "gyro": [
+      {
+        "gyro_noise": 0.05,
+        "samples": 8001,
+        "mean_deg": 1.3906384453338496,
+        "rms_deg": 1.4655339799439988,
+        "max_deg": 1.9789673689887546,
+        "final_deg": 0.9352368892349087
+      },
+      {
+        "gyro_noise": 0.2,
+        "samples": 8001,
+        "mean_deg": 1.124327123148712,
+        "rms_deg": 1.2699538856518666,
+        "max_deg": 2.132200404405826,
+        "final_deg": 0.5773424569091549
+      },
+      {
+        "gyro_noise": 0.5,
+        "samples": 8001,
+        "mean_deg": 1.936211809183383,
+        "rms_deg": 2.164729671903311,
+        "max_deg": 4.429972410895891,
+        "final_deg": 3.5189180605364965
+      },
+      {
+        "gyro_noise": 1.0,
+        "samples": 8001,
+        "mean_deg": 3.7577744432371487,
+        "rms_deg": 4.6810502577363735,
+        "max_deg": 10.372005315267646,
+        "final_deg": 8.410004758565337
+      }
+    ],
+    "accel": [
+      {
+        "accel_noise": 1.0,
+        "samples": 8001,
+        "mean_deg": 1.0788944095436808,
+        "rms_deg": 1.209884646657903,
+        "max_deg": 2.0590043666948423,
+        "final_deg": 0.6905396223161812
+      },
+      {
+        "accel_noise": 3.0,
+        "samples": 8001,
+        "mean_deg": 1.124327123148712,
+        "rms_deg": 1.2699538856518666,
+        "max_deg": 2.132200404405826,
+        "final_deg": 0.5773424569091549
+      },
+      {
+        "accel_noise": 10.0,
+        "samples": 8001,
+        "mean_deg": 1.3291807649871574,
+        "rms_deg": 1.5108950046507001,
+        "max_deg": 2.395018218291253,
+        "final_deg": 0.20196954264738376
+      }
+    ]
+  },
+  "bias": [
+    {
+      "bias_dps": 0.0,
+      "complementary_rms_deg": 0.8730431962712681,
+      "mahony_rms_deg": 2.252715718181993
+    },
+    {
+      "bias_dps": 0.2,
+      "complementary_rms_deg": 0.9845877565085731,
+      "mahony_rms_deg": 1.4272087921065175
+    },
+    {
+      "bias_dps": 0.5,
+      "complementary_rms_deg": 3.4366958762044986,
+      "mahony_rms_deg": 1.2699538856518666
+    },
+    {
+      "bias_dps": 1.0,
+      "complementary_rms_deg": 7.61509567127525,
+      "mahony_rms_deg": 3.4550683965297164
+    },
+    {
+      "bias_dps": 2.0,
+      "complementary_rms_deg": 16.00201966630532,
+      "mahony_rms_deg": 8.604301029726768
+    }
+  ]
+}

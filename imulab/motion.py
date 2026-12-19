@@ -1,0 +1,61 @@
+"""Trajectories whose attitude is known in closed form, so a filter's error is a real error.
+
+A filter is only testable against a truth it did not produce, so every trajectory here is analytic:
+the attitude at time t is written down, the body rate is its derivative, and the specific force the
+accelerometer would feel is the gravity vector turned into the body frame. No integration, no
+interpolation, no drift in the reference.
+"""
+
+from __future__ import annotations
+
+import math
+
+from . import quat
+
+#: standard gravity, m/s^2
+G = 9.80665
+
+
+def static_tilt(pitch_rad, roll_rad):
+    """Held still at a tilt. The gyro reads zero and the accelerometer reads gravity."""
+    q = quat.from_euler(0.0, pitch_rad, roll_rad)
+    return {"name": "static tilt", "attitude": lambda t: q,
+            "omega": lambda t: (0.0, 0.0, 0.0),
+            "duration_s": 20.0}
+
+
+def yaw_sweep(rate_rad_s=0.5, duration_s=40.0, pitch_rad=0.15, roll_rad=-0.1):
+    """Turning about the body's up axis at a constant rate, held at a fixed tilt."""
+    def attitude(t):
+        return quat.from_euler(rate_rad_s * t, pitch_rad, roll_rad)
+
+    return {"name": "yaw sweep", "attitude": attitude,
+            "omega": lambda t: (0.0, 0.0, rate_rad_s), "duration_s": duration_s}
+
+
+def tumble(amplitude_rad=0.4, period_s=4.0, duration_s=40.0):
+    """Pitch and roll together, sinusoidally, which is the motion a gyro's bias actually shows on."""
+    w = 2.0 * math.pi / period_s
+
+    def attitude(t):
+        return quat.from_euler(0.0, amplitude_rad * math.sin(w * t),
+                               amplitude_rad * math.cos(w * t))
+
+    def omega(t):
+        # d/dt of the euler angles, mapped through the Z-Y-X rate relation
+        pitch = amplitude_rad * math.sin(w * t)
+        roll = amplitude_rad * math.cos(w * t)
+        dpitch = amplitude_rad * w * math.cos(w * t)
+        droll = -amplitude_rad * w * math.sin(w * t)
+        return (droll, dpitch * math.cos(roll), -dpitch * math.sin(roll))
+
+    return {"name": "tumble", "attitude": attitude, "omega": omega, "duration_s": duration_s}
+
+
+def gravity_body(q):
+    """Specific force an accelerometer at rest in attitude q measures, m/s^2."""
+    return quat.rotate(quat.conjugate(q), (0.0, 0.0, G))
+
+
+TRAJECTORIES = {"static": static_tilt(0.2, -0.15), "yaw": yaw_sweep(),
+                "tumble": tumble()}

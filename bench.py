@@ -1,0 +1,140 @@
+"""Recompute every number this repository states.
+
+`python3 bench.py` runs the three estimators over the three trajectories, writes the tables into
+README.md between their markers, and writes `docs/index.html`. Nothing is cached: the samples are
+synthesised from a seed, the filters run, and the errors are compared against the trajectories' own
+closed form. If the code changes and the README does not, `git status` says so.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+
+from imulab import filters, motion, sensors
+
+ROOT = pathlib.Path(__file__).resolve().parent
+README = ROOT / "README.md"
+DOCS = ROOT / "docs"
+RESULTS = ROOT / "results"
+
+HZ = 200.0
+#: the three estimators, at the settings the tables use
+ESTIMATORS = (
+    ("gyro only", "gyro_only", {"use_accel": False}),
+    ("complementary, tau = 1 s", "complementary", {"tau_s": 1.0}),
+    ("Mahony, kp = 2, ki = 0.5", "mahony", {"kp": 2.0, "ki": 0.5}),
+)
+
+
+def error_table():
+    """Every estimator against every trajectory, in degrees."""
+    rows = []
+    for name, traj in motion.TRAJECTORIES.items():
+        samples = sensors.sample(traj, hz=HZ)
+        for label, kind, kw in ESTIMATORS:
+            rep = filters.summarise(filters.run(samples, kind=kind, **kw))
+            rows.append({"trajectory": name, "estimator": label, **rep})
+    return rows
+
+
+def noise_sweep(gyro_noise=(0.05, 0.2, 0.5, 1.0), accel_noise=(1.0, 3.0, 10.0)):
+    """What the two sensor noises cost, one at a time, on the tumble."""
+    traj = motion.TRAJECTORIES["tumble"]
+    gyro_rows, accel_rows = [], []
+    for g in gyro_noise:
+        s = sensors.sample(traj, hz=HZ, gyro_noise_dps_sqrt_hz=g, accel_noise_mg=3.0)
+        gyro_rows.append({"gyro_noise": g,
+                          **filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))})
+    for a in accel_noise:
+        s = sensors.sample(traj, hz=HZ, gyro_noise_dps_sqrt_hz=0.2, accel_noise_mg=a)
+        accel_rows.append({"accel_noise": a,
+                           **filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))})
+    return {"gyro": gyro_rows, "accel": accel_rows}
+
+
+def bias_sweep(biases=(0.0, 0.2, 0.5, 1.0, 2.0)):
+    """What a gyro bias costs when nothing estimates it, and what the integral buys back."""
+    traj = motion.TRAJECTORIES["tumble"]
+    rows = []
+    for b in biases:
+        s = sensors.sample(traj, hz=HZ, gyro_bias_dps=(b, -0.6 * b, 0.4 * b))
+        comp = filters.summarise(filters.run(s, kind="complementary", tau_s=1.0))
+        mah = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))
+        rows.append({"bias_dps": b, "complementary_rms_deg": comp["rms_deg"],
+                     "mahony_rms_deg": mah["rms_deg"]})
+    return rows
+
+
+def md_error(rows):
+    lines = ["| trajectory | estimator | rms | max | final |",
+             "| --- | --- | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %s | %s | %.2f deg | %.2f deg | %.2f deg |" % (
+            r["trajectory"], r["estimator"], r["rms_deg"], r["max_deg"], r["final_deg"]))
+    return "\n".join(lines)
+
+
+def md_noise(rep):
+    lines = ["| gyro noise (deg/s/sqrt(Hz)) | rms error | | accelerometer noise (mg) | rms error |",
+             "| ---: | ---: | --- | ---: | ---: |"]
+    for g, a in zip(rep["gyro"], rep["accel"]):
+        lines.append("| %.2f | %.2f deg | | %.0f | %.2f deg |" % (
+            g["gyro_noise"], g["rms_deg"], a["accel_noise"], a["rms_deg"]))
+    return "\n".join(lines)
+
+
+def md_bias(rows):
+    lines = ["| gyro bias (deg/s) | complementary rms | Mahony rms |",
+             "| ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.1f | %.2f deg | %.2f deg |" % (
+            r["bias_dps"], r["complementary_rms_deg"], r["mahony_rms_deg"]))
+    return "\n".join(lines)
+
+
+def replace_block(path, name, text):
+    src = path.read_text()
+    start, end = "<!-- %s:start -->" % name, "<!-- %s:end -->" % name
+    if start not in src or end not in src:
+        raise SystemExit("README has no %s block" % name)
+    i = src.index(start) + len(start)
+    j = src.index(end)
+    path.write_text(src[:i] + "\n" + text.strip() + "\n" + src[j:])
+
+
+def main():
+    RESULTS.mkdir(exist_ok=True)
+    DOCS.mkdir(exist_ok=True)
+    errors = error_table()
+    noise = noise_sweep()
+    bias = bias_sweep()
+    data = {"hz": HZ, "errors": errors, "noise": noise, "bias": bias}
+    (RESULTS / "bench.json").write_text(json.dumps(data, indent=2))
+    replace_block(README, "errors", md_error(errors))
+    replace_block(README, "noise", md_noise(noise))
+    replace_block(README, "bias", md_bias(bias))
+    (DOCS / "index.html").write_text(
+        "<!doctype html><meta charset='utf-8'><title>IMULab</title>"
+        "<h1>IMULab</h1><p>Attitude estimation against an analytic truth.</p>"
+        "<h2>Error against the closed form</h2>" + _table(md_error(errors)) +
+        "<h2>Sensor noise</h2>" + _table(md_noise(noise)) +
+        "<h2>Gyro bias</h2>" + _table(md_bias(bias)))
+    for r in errors:
+        print("%-8s %-28s rms %6.2f  max %6.2f" % (
+            r["trajectory"], r["estimator"], r["rms_deg"], r["max_deg"]))
+
+
+def _table(md):
+    lines = [ln for ln in md.splitlines() if ln.startswith("|")]
+    out = ["<table>"]
+    for i, ln in enumerate(lines):
+        cells = [c.strip() for c in ln.strip("|").split("|")]
+        tag = "th" if i == 0 else "td"
+        out.append("<tr>" + "".join("<%s>%s</%s>" % (tag, c, tag) for c in cells) + "</tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+if __name__ == "__main__":
+    main()
