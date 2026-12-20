@@ -278,6 +278,48 @@ def md_bias(rows):
     return "\n".join(lines)
 
 
+#: linear accelerations the accelerometer's blindness is priced at, m/s^2
+ACCELS = (0.5, 1.0, 2.0, 5.0)
+
+
+def linear_accel_case(accels=ACCELS, duration_s=20.0):
+    """A platform accelerating at a fixed attitude: the accelerometer cannot tell it from gravity.
+
+    The Limits say the accelerometer is assumed to see gravity only. This runs that platform, with
+    the truth attitude constant, and reports what the filter believes, next to the tilt gravity alone
+    would explain. The zero-bias column is the control: with a perfect gyro the filter has to land on
+    the apparent tilt exactly, which says the error is the accelerometer's and not the filter's.
+    """
+    import imulab.motion as motion
+    import imulab.sensors as sensors
+    import imulab.filters as filters
+    rows = []
+    for a in accels:
+        traj = motion.linear_accel((a, 0.0, 0.0), duration_s=duration_s)
+        apparent = motion.apparent_tilt_deg((a, 0.0, 0.0))
+        biased = filters.summarise(filters.run(sensors.sample(traj, seed=1),
+                                               kind="complementary", tau_s=1.0))
+        clean = filters.summarise(filters.run(
+            sensors.sample(traj, seed=1, gyro_bias_dps=(0.0, 0.0, 0.0)),
+            kind="complementary", tau_s=1.0))
+        gyro_only = filters.summarise(filters.run(sensors.sample(traj, seed=1),
+                                                  kind="complementary", use_accel=False))
+        rows.append({"accel_mps2": a, "apparent_tilt_deg": apparent,
+                     "final_deg": biased["final_deg"], "rms_deg": biased["rms_deg"],
+                     "clean_final_deg": clean["final_deg"], "gyro_only_final_deg": gyro_only["final_deg"]})
+    return rows
+
+
+def linear_accel_markdown(rows) -> str:
+    out = ["| platform acceleration | tilt gravity alone would explain | filter, final error | filter rms | filter with a perfect gyro | gyro only |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.1f m/s^2 | %.2f deg | %.2f deg | %.2f deg | %.2f deg | %.2f deg |" % (
+            r["accel_mps2"], r["apparent_tilt_deg"], r["final_deg"], r["rms_deg"],
+            r["clean_final_deg"], r["gyro_only_final_deg"]))
+    return "\n".join(out)
+
+
 def replace_block(path, name, text):
     src = path.read_text()
     start, end = "<!-- %s:start -->" % name, "<!-- %s:end -->" % name
@@ -295,16 +337,22 @@ def main():
     noise = noise_sweep()
     bias = bias_sweep()
     data = {"hz": HZ, "errors": errors, "noise": noise, "bias": bias}
-    (RESULTS / "bench.json").write_text(json.dumps(data, indent=2))
     replace_block(README, "errors", md_error(errors))
     replace_block(README, "noise", md_noise(noise))
     replace_block(README, "bias", md_bias(bias))
     bias_est = bias_estimate_case()
     data["bias_estimate"] = bias_est
     replace_block(README, "bias_estimate", bias_estimate_markdown(bias_est))
+    lin = linear_accel_case()
+    data["linear_accel"] = lin
+    replace_block(README, "linear_accel", linear_accel_markdown(lin))
     hard = hard_iron_sweep()
     data["hard_iron"] = hard
     replace_block(README, "hard_iron", hard_iron_markdown(hard))
+    # written at the end, so every section the README quotes is in the file rather than only the
+    # first three: the bias estimate, the hard-iron sweep and the linear-acceleration case were
+    # computed after the write and left out of it
+    (RESULTS / "bench.json").write_text(json.dumps(data, indent=2))
     fig_path = figure_error()
     (DOCS / "index.html").write_text(
         "<!doctype html><meta charset='utf-8'><title>IMULab</title>"

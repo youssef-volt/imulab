@@ -191,6 +191,37 @@ bias's own wander. The walk is off at zero, so every other table here is compute
 streams it was computed from before - including their random draws, which is why the extra sampling
 only happens when the walk is on.
 
+## An accelerating platform, and the tilt the accelerometer invents
+
+The Limits say the accelerometer is assumed to see gravity only and that a moving platform's linear
+acceleration lands in the same channel. That is the one omission in this list that does not get better
+with a longer run, because it is not noise: it is a bias the filter has no way to tell from gravity.
+The platform here is held at a fixed attitude and accelerates, so the truth is known exactly and every
+degree of error is the accelerometer being believed:
+
+<!-- linear_accel:start -->
+| platform acceleration | tilt gravity alone would explain | filter, final error | filter rms | filter with a perfect gyro | gyro only |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.5 m/s^2 | 2.92 deg | 5.18 deg | 4.09 deg | 2.89 deg | 11.52 deg |
+| 1.0 m/s^2 | 5.82 deg | 7.57 deg | 6.70 deg | 5.78 deg | 11.52 deg |
+| 2.0 m/s^2 | 11.53 deg | 12.93 deg | 12.23 deg | 11.48 deg | 11.52 deg |
+| 5.0 m/s^2 | 27.02 deg | 28.20 deg | 27.62 deg | 26.97 deg | 11.52 deg |
+<!-- linear_accel:end -->
+
+The zero-bias column is the control and it is what makes the rest readable: with a perfect gyro the
+filter lands on the apparent tilt to within 0.05 degrees at every acceleration, so the error is the
+accelerometer's and not the filter's. At 1 m/s^2 - a lift starting, a cart braking - the filter
+believes 7.6 degrees of tilt that does not exist, and at 5 m/s^2, half a g, it believes 28. None of
+that averages away: the false tilt is a constant, not a noise, so a longer run does not shrink it.
+
+The last column is the other side of the trade. A gyro alone drifts 11.5 degrees over this twenty
+second window whatever the platform is doing, because it cannot see the acceleration at all, so the
+two errors cross: below about 1.5 m/s^2 the accelerometer is the better reference and above it the
+gyro is, on a window this long. That crossover is a property of the window rather than of the sensors -
+the gyro's error grows with time and the accelerometer's does not - which is why a filter with a
+slower accelerometer time constant buys immunity to acceleration at the cost of drift, and why every
+real estimator on a moving platform gates the accelerometer on how close its magnitude is to g.
+
 ## Limits
 
 - **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no scale factor,
@@ -207,12 +238,15 @@ only happens when the walk is on.
   calibrates that offset, models soft iron, tilt-dependent errors, or a field that is not the
   reference it is given, and the reference is handed to the filter rather than estimated.
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
-  in the same channel, and nothing here distinguishes the two.
+  in the same channel, and nothing here distinguishes the two. The section above prices it: the filter
+  believes `atan(a_h / g)` of tilt, 5.8 degrees at 1 m/s^2 and 27 at 5, and because it is a bias rather
+  than a noise it does not average away. There is no gate on the accelerometer's magnitude here, and
+  no estimator that fuses a third source, which is what a real platform does about this.
 
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 61 checks
+python3 tests/test_imulab.py     # 66 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

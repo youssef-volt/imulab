@@ -68,5 +68,27 @@ def field_body(q, field=EARTH_FIELD_UT):
     return quat.rotate(quat.conjugate(q), field)
 
 
+def linear_accel(accel_mps2=(1.0, 0.0, 0.0), duration_s=20.0, pitch_rad=0.0,
+                 roll_rad=0.0):
+    """Held at a fixed attitude while the platform accelerates: gravity and a share one channel.
+
+    The Limits say the accelerometer is assumed to see gravity only and that a moving platform's
+    linear acceleration lands in the same channel. This is that platform: the attitude is constant, so
+    the truth is trivially known and any error the filter shows is the accelerometer being believed.
+    The extra specific force is given in the earth frame and rotated into the body like gravity, which
+    is what the sensor would actually measure.
+    """
+    q = quat.from_euler(0.0, pitch_rad, roll_rad)
+    return {"name": "linear acceleration", "attitude": lambda t: q,
+            "omega": lambda t: (0.0, 0.0, 0.0), "duration_s": duration_s,
+            "specific_force_extra_mps2": tuple(accel_mps2)}
+
+
+def apparent_tilt_deg(accel_mps2, pitch_rad=0.0, roll_rad=0.0):
+    """The tilt gravity alone would explain for this specific force, degrees: atan(a_h / g)."""
+    a_h = math.sqrt(sum(c * c for c in accel_mps2))
+    return math.degrees(math.atan2(a_h, G))
+
+
 TRAJECTORIES = {"static": static_tilt(0.2, -0.15), "yaw": yaw_sweep(),
                 "tumble": tumble()}

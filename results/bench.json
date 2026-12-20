@@ -198,5 +198,113 @@
       "complementary_rms_deg": 16.00201966630532,
       "mahony_rms_deg": 8.604301029726768
     }
+  ],
+  "bias_estimate": [
+    {
+      "bias_dps": 0.2,
+      "est_dps": [
+        0.25496029731794634,
+        -0.049033449856992255,
+        0.2049499242170306
+      ],
+      "err_dps": 0.12494992421703056,
+      "settled_s": null
+    },
+    {
+      "bias_dps": 0.5,
+      "est_dps": [
+        0.5533709068776648,
+        -0.22785687166202892,
+        0.28635885082647133
+      ],
+      "err_dps": 0.0863588508264713,
+      "settled_s": 20.57
+    },
+    {
+      "bias_dps": 1.0,
+      "est_dps": [
+        1.0507210716000055,
+        -0.5258932169413242,
+        0.4219703161909042
+      ],
+      "err_dps": 0.07410678305867571,
+      "settled_s": 23.895
+    },
+    {
+      "bias_dps": 2.0,
+      "est_dps": [
+        2.0454182387245687,
+        -1.1219558059020225,
+        0.6929298946911496
+      ],
+      "err_dps": 0.10707010530885037,
+      "settled_s": null
+    }
+  ],
+  "linear_accel": [
+    {
+      "accel_mps2": 0.5,
+      "apparent_tilt_deg": 2.9187443726355857,
+      "final_deg": 5.178689850862261,
+      "rms_deg": 4.085095246074607,
+      "clean_final_deg": 2.893528526855504,
+      "gyro_only_final_deg": 11.516456276888155
+    },
+    {
+      "accel_mps2": 1.0,
+      "apparent_tilt_deg": 5.8224182741762585,
+      "final_deg": 7.5718486531088,
+      "rms_deg": 6.701968976431513,
+      "clean_final_deg": 5.7846253137265835,
+      "gyro_only_final_deg": 11.516456276888155
+    },
+    {
+      "accel_mps2": 2.0,
+      "apparent_tilt_deg": 11.527008320904656,
+      "final_deg": 12.925583183252009,
+      "rms_deg": 12.234795443586494,
+      "clean_final_deg": 11.482743534358315,
+      "gyro_only_final_deg": 11.516456276888155
+    },
+    {
+      "accel_mps2": 5.0,
+      "apparent_tilt_deg": 27.0151294316633,
+      "final_deg": 28.199260390621493,
+      "rms_deg": 27.621268290059216,
+      "clean_final_deg": 26.966098145299586,
+      "gyro_only_final_deg": 11.516456276888155
+    }
+  ],
+  "hard_iron": [
+    {
+      "offset_ut": 0.0,
+      "predicted_deg": 0.0,
+      "mag_final_deg": 1.0635877925020467,
+      "complementary_final_deg": 2.6010885761529283
+    },
+    {
+      "offset_ut": 2.0,
+      "predicted_deg": 5.194428907734806,
+      "mag_final_deg": 4.3179006913191635,
+      "complementary_final_deg": 2.6010885761529283
+    },
+    {
+      "offset_ut": 5.0,
+      "predicted_deg": 12.804266065286752,
+      "mag_final_deg": 11.973384695686336,
+      "complementary_final_deg": 2.6010885761529283
+    },
+    {
+      "offset_ut": 10.0,
+      "predicted_deg": 24.443954780416536,
+      "mag_final_deg": 23.873072971319008,
+      "complementary_final_deg": 2.6010885761529283
+    },
+    {
+      "offset_ut": 20.0,
+      "predicted_deg": 42.27368900609374,
+      "mag_final_deg": 42.388046908266595,
+      "complementary_final_deg": 2.6010885761529283
+    }
   ]
 }

@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 import random
 
-from . import motion
+from . import motion, quat
 
 
 def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_hz=0.2,
@@ -42,7 +42,13 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
             bias = [b + walk_sigma * rng.gauss(0.0, 1.0) for b in bias]
             bias_trace.append(tuple(bias))
         gyro = tuple(w[i] + bias[i] + rng.gauss(0.0, gyro_sigma) for i in range(3))
-        acc = tuple(c + rng.gauss(0.0, accel_sigma) for c in motion.gravity_body(q))
+        specific = motion.gravity_body(q)
+        extra = traj.get("specific_force_extra_mps2")
+        if extra is not None:
+            # a moving platform: the accelerometer cannot tell this from gravity, which is the point
+            add = quat.rotate(quat.conjugate(q), extra)
+            specific = tuple(specific[i] + add[i] for i in range(3))
+        acc = tuple(c + rng.gauss(0.0, accel_sigma) for c in specific)
         mag = tuple(c + hard_iron_ut[i] + rng_mag.gauss(0.0, mag_noise_ut)
                     for i, c in enumerate(motion.field_body(q)))
         rows.append({"t": t, "q": q, "gyro": gyro, "accel": acc, "mag": mag})

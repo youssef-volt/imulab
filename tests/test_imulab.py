@@ -146,4 +146,21 @@ check("the README quotes the whole bias-walk table",
       all(line in readme for line in
           bench.bias_walk_markdown(_all_walk).splitlines() if line.startswith("|")))
 
+
+# --- an accelerating platform: the accelerometer cannot tell it from gravity
+_lin = bench.linear_accel_case()
+check("with a perfect gyro the filter lands on the apparent tilt",
+      all(abs(r["clean_final_deg"] - r["apparent_tilt_deg"]) < 0.1 for r in _lin), _lin)
+check("the false tilt is atan(a/g) and grows with the acceleration",
+      all(_lin[i]["apparent_tilt_deg"] < _lin[i + 1]["apparent_tilt_deg"] for i in range(len(_lin) - 1))
+      and abs(_lin[1]["apparent_tilt_deg"] - 5.82) < 0.05, [r["apparent_tilt_deg"] for r in _lin])
+check("a gyro alone cannot see it and drifts the same amount whatever the platform does",
+      max(r["gyro_only_final_deg"] for r in _lin) - min(r["gyro_only_final_deg"] for r in _lin) < 0.1,
+      [r["gyro_only_final_deg"] for r in _lin])
+check("the two errors cross between one and two metres per second squared",
+      _lin[1]["final_deg"] < _lin[1]["gyro_only_final_deg"]
+      and _lin[2]["final_deg"] > _lin[2]["gyro_only_final_deg"], _lin)
+check("the README quotes the linear-acceleration table in full",
+      bench.linear_accel_markdown(_lin) in readme)
+
 print("all %d checks passed" % ran[0])
