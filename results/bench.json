@@ -275,6 +275,55 @@
       "gyro_only_final_deg": 11.516456276888155
     }
   ],
+  "accel_gate": {
+    "rows": [
+      {
+        "accel_mps2": 1.0,
+        "gate_mps2": 0.04,
+        "magnitude_change_mps2": 0.05085395498272227,
+        "apparent_tilt_deg": 5.8224182741762585,
+        "ungated_deg": 7.5718486531088,
+        "gated_deg": 8.106260404887113,
+        "gate_fired_pct": 64.58385403649088
+      },
+      {
+        "accel_mps2": 2.0,
+        "gate_mps2": 0.15,
+        "magnitude_change_mps2": 0.20186558536529375,
+        "apparent_tilt_deg": 11.527008320904656,
+        "ungated_deg": 12.925583183252009,
+        "gated_deg": 17.49832428172114,
+        "gate_fired_pct": 96.25093726568358
+      },
+      {
+        "accel_mps2": 5.0,
+        "gate_mps2": 1.0,
+        "magnitude_change_mps2": 1.2010920128971048,
+        "apparent_tilt_deg": 27.0151294316633,
+        "ungated_deg": 28.199260390621493,
+        "gated_deg": 34.024574513574095,
+        "gate_fired_pct": 100.0
+      }
+    ],
+    "control": [
+      {
+        "gate_mps2": 0.02,
+        "final_deg": 2.7558251973565633,
+        "gate_fired_pct": 49.46263434141465
+      },
+      {
+        "gate_mps2": 0.05,
+        "final_deg": 2.612626292983034,
+        "gate_fired_pct": 8.54786303424144
+      },
+      {
+        "gate_mps2": 0.15,
+        "final_deg": 2.6010885761529283,
+        "gate_fired_pct": 0.0
+      }
+    ],
+    "ungated_static_deg": 2.6010885761529283
+  },
   "hard_iron": [
     {
       "offset_ut": 0.0,

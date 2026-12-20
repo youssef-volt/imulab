@@ -222,6 +222,52 @@ the gyro's error grows with time and the accelerometer's does not - which is why
 slower accelerometer time constant buys immunity to acceleration at the cost of drift, and why every
 real estimator on a moving platform gates the accelerometer on how close its magnitude is to g.
 
+## A magnitude gate, and why the magnitude is the wrong thing to gate
+
+The Limits say there is no gate on the accelerometer's magnitude, and the section above prices what
+the accelerometer's mistake costs: 5.8 degrees of false tilt at 1 m/s^2 and 27 at 5. A gate is the
+obvious answer - believe the accelerometer only when its own magnitude is within a threshold of g -
+and `accel_gate` on the filter is that gate. The threshold has to be set from what a horizontal
+acceleration does to the magnitude, and it does very little: the two add in quadrature, so the signal
+is `a^2 / 2g` to leading order - 0.05 m/s^2 at 1 m/s^2, 0.2 at 2, 1.2 at 5. A gate tight enough to catch 1 m/s^2 has
+to sit under 0.05 m/s^2, which is about the accelerometer's own 3 mg of noise.
+
+<!-- accel_gate:start -->
+| platform acceleration | magnitude change | tilt gravity explains | error, no gate | error, gated | gate shut |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.0 m/s^2 | 0.051 m/s^2 | 5.82 deg | 7.57 deg | 8.11 deg | 65% |
+| 2.0 m/s^2 | 0.202 m/s^2 | 11.53 deg | 12.93 deg | 17.50 deg | 96% |
+| 5.0 m/s^2 | 1.201 m/s^2 | 27.02 deg | 28.20 deg | 34.02 deg | 100% |
+<!-- accel_gate:end -->
+
+Every row is worse with the gate, and the mechanism is not the threshold. The acceleration is there
+from the first sample, so the estimate is *seeded* from an accelerometer that is already wrong - the
+filter starts at the apparent tilt - and the gate can only stop the accelerometer from correcting
+what the gyro does next. What the gyro does next is drift on its 0.6 deg/s of bias, which over 20
+seconds is 12 degrees: more than the 5.8 degrees the gate was trying to avoid at 1 m/s^2, and enough
+to lose to a 27 degree error at 5. Gating the accelerometer replaces a bias error with a drift error
+and the drift is the larger of the two at every acceleration tested.
+
+The control is a stationary tilted platform, where the gate must not interfere with a real estimate:
+
+<!-- gate_control:start -->
+| gate threshold | stationary platform, final error | gate shut |
+| ---: | ---: | ---: |
+| no gate | 2.60 deg | - |
+| 0.02 m/s^2 | 2.76 deg | 49.5% |
+| 0.05 m/s^2 | 2.61 deg | 8.5% |
+| 0.15 m/s^2 | 2.60 deg | 0.0% |
+<!-- gate_control:end -->
+
+It does not interfere: the estimate converges to the same place under every threshold, including
+0.02 m/s^2, which shuts the gate on half the samples. So the gate is harmless when the platform is
+still and wrong where it fires - the worst combination, because nothing on the platform can tell the
+two apart from the magnitude alone.
+
+That is the measured version of what the Limits already said: the fix is not a gate on this channel
+but a third source to fuse, because the error here is in the *direction* of the specific force and
+the magnitude is nearly blind to it.
+
 ## Limits
 
 - **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no scale factor,
@@ -240,13 +286,18 @@ real estimator on a moving platform gates the accelerometer on how close its mag
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
   in the same channel, and nothing here distinguishes the two. The section above prices it: the filter
   believes `atan(a_h / g)` of tilt, 5.8 degrees at 1 m/s^2 and 27 at 5, and because it is a bias rather
-  than a noise it does not average away. There is no gate on the accelerometer's magnitude here, and
-  no estimator that fuses a third source, which is what a real platform does about this.
+  than a noise it does not average away. There is no estimator here that fuses a third source, which is what a real
+  platform does about this, and the section above adds the magnitude gate and prices it: every
+  accelerating case gets worse (8.11 deg against 7.57 at 1 m/s^2, 34.02 against 28.20 at 5),
+  because the estimate is seeded from the accelerometer that is already wrong and the gate then
+  leaves the attitude to a 0.6 deg/s gyro bias, which drifts 12 deg in 20 s - more than the error
+  it avoids. The magnitude is nearly blind to a horizontal acceleration anyway: 0.05 m/s^2 at
+  1 m/s^2, against the accelerometer's own 3 mg of noise.
 
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 66 checks
+python3 tests/test_imulab.py     # 73 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

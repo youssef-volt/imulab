@@ -163,4 +163,33 @@ check("the two errors cross between one and two metres per second squared",
 check("the README quotes the linear-acceleration table in full",
       bench.linear_accel_markdown(_lin) in readme)
 
+
+# a magnitude gate on the accelerometer, priced: it is worse everywhere, and the control says why
+_gate = bench.gate_case()
+check("a magnitude gate makes every accelerating case worse than no gate",
+      all(r["gated_deg"] > r["ungated_deg"] for r in _gate["rows"]),
+      [(r["ungated_deg"], r["gated_deg"]) for r in _gate["rows"]])
+check("and it costs more the harder the platform accelerates, because the drift has longer to run",
+      _gate["rows"][2]["gated_deg"] - _gate["rows"][2]["ungated_deg"]
+      > _gate["rows"][0]["gated_deg"] - _gate["rows"][0]["ungated_deg"],
+      [r["gated_deg"] - r["ungated_deg"] for r in _gate["rows"]])
+check("the magnitude signal is the quadrature term, sqrt(g^2 + a^2) - g",
+      all(abs(r["magnitude_change_mps2"]
+              - (math.sqrt(9.80665 ** 2 + r["accel_mps2"] ** 2) - 9.80665)) < 1e-9
+          for r in _gate["rows"]), [r["magnitude_change_mps2"] for r in _gate["rows"]])
+check("and a^2/2g is that to leading order: within 2% at 1 m/s^2, and short of it at 5",
+      abs(_gate["rows"][0]["magnitude_change_mps2"]
+          - _gate["rows"][0]["accel_mps2"] ** 2 / (2.0 * 9.80665)) < 0.02 * 0.051
+      and _gate["rows"][2]["accel_mps2"] ** 2 / (2.0 * 9.80665)
+      > _gate["rows"][2]["magnitude_change_mps2"],
+      [r["magnitude_change_mps2"] for r in _gate["rows"]])
+check("a stationary platform still converges under every gate threshold, even the tightest",
+      all(abs(c["final_deg"] - _gate["ungated_static_deg"]) < 0.3 for c in _gate["control"]),
+      (_gate["ungated_static_deg"], [c["final_deg"] for c in _gate["control"]]))
+check("the README quotes both gate tables in full",
+      bench.gate_markdown(_gate) in readme and bench.gate_control_markdown(_gate) in readme)
+
+check("the README states the number of checks this file actually runs",
+      ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
+
 print("all %d checks passed" % ran[0])

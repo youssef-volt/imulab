@@ -59,10 +59,17 @@ def _unit(v):
 
 
 def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=True,
-        tau_mag_s=2.0, field_ref=motion.EARTH_FIELD_UT, mag_sign=-1.0, keep_bias=False):
+        tau_mag_s=2.0, field_ref=motion.EARTH_FIELD_UT, mag_sign=-1.0, keep_bias=False,
+        accel_gate=None):
     """Filter one sample stream. Returns the error at every sample, degrees."""
     rows = samples["rows"]
     dt = samples["dt"]
+    # ``accel_gate`` is the magnitude gate a real estimator uses: the accelerometer's correction is
+    # only believed when its own magnitude is within this many m/s^2 of g, because a specific force
+    # that is not g is not gravity and the tilt it implies is not the platform's. The gyro carries the
+    # attitude while the gate is shut, which is the whole trade: a bias error becomes a drift error.
+    g_mps2 = 9.80665
+    gate_fired = 0
     q = quat.from_euler(0.0, 0.0, 0.0)
     # seed the estimate from the first accelerometer sample, which is what a real estimator does
     if use_accel:
@@ -72,12 +79,18 @@ def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=Tru
     bias_trace = []
     for r in rows:
         w = list(r["gyro"])
+        believes_accel = True
+        if accel_gate is not None:
+            a = r["accel"]
+            believes_accel = abs(math.sqrt(_dot(a, a)) - g_mps2) <= accel_gate
+            if not believes_accel:
+                gate_fired += 1
         if kind == "mag":
             # the accelerometer levels the estimate, the magnetometer only turns it. The heading is
             # the angle between the two fields' horizontal parts, measured about the body's own up
             # axis, so a field with a large vertical component cannot pull the tilt the accelerometer
             # has already set - which a plain cross product of the whole vectors would.
-            e_acc = _error_axis(q, r["accel"])
+            e_acc = _error_axis(q, r["accel"]) if believes_accel else (0.0, 0.0, 0.0)
             up = _unit(_gravity_from(q))
             p = motion.field_body(q, field_ref)
             mp = _horizontal(p, up)
@@ -90,7 +103,7 @@ def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=Tru
             k_acc = 1.0 / max(tau_s, 1e-9)
             k_mag = mag_sign / max(tau_mag_s, 1e-9)
             w = [w[i] + k_acc * e_acc[i] + k_mag * yaw_err * up[i] for i in range(3)]
-        elif use_accel and kind in ("complementary", "mahony"):
+        elif use_accel and believes_accel and kind in ("complementary", "mahony"):
             e = _error_axis(q, r["accel"])
             if kind == "complementary":
                 # one time constant: the accelerometer pulls the tilt back with gain 1/tau
@@ -105,7 +118,7 @@ def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=Tru
         if keep_bias:
             bias_trace.append(tuple(bias))
     if keep_bias:
-        return {"errs": errs, "bias": bias_trace, "dt": dt}
+        return {"errs": errs, "bias": bias_trace, "dt": dt, "gate_fired": gate_fired}
     return errs
 
 

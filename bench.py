@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import pathlib
 
 import matplotlib
@@ -320,6 +321,77 @@ def linear_accel_markdown(rows) -> str:
     return "\n".join(out)
 
 
+#: the accelerations the magnitude gate is priced at, m/s^2, and the threshold that would catch each.
+#: The threshold is set from the magnitude signal a horizontal acceleration makes, a^2 / 2g, with a
+#: margin of 20% - which is the tightest a gate could be set and still catch that acceleration.
+GATE_CASES = ((1.0, 0.04), (2.0, 0.15), (5.0, 1.0))
+GATE_STATIC_THRESHOLDS = (0.02, 0.05, 0.15)
+
+
+def gate_case():
+    """A magnitude gate on the accelerometer: what it buys, and why it buys nothing.
+
+    The Limits say "there is no gate on the accelerometer's magnitude here". This adds one - the
+    accelerometer's correction is believed only when its own magnitude is within a threshold of g -
+    and prices it against the same accelerating platforms. The threshold for each acceleration is the
+    magnitude signal a horizontal acceleration actually makes, a^2 / 2g, plus a margin: a gate tight
+    enough to catch 1 m/s^2 has to be below 0.05 m/s^2, because a horizontal acceleration barely
+    changes the magnitude at all - it adds in quadrature, so 1 m/s^2 against 9.8 moves the magnitude
+    by 5 cm/s^2.
+
+    The control is a stationary tilted platform: the gate must not stop a real estimate from
+    converging, and at the tightest threshold it still does.
+    """
+    import imulab.motion as motion
+    import imulab.sensors as sensors
+    import imulab.filters as filters
+    rows = []
+    for accel, gate in GATE_CASES:
+        traj = motion.linear_accel((accel, 0.0, 0.0), duration_s=20.0)
+        stream = sensors.sample(traj, seed=1)
+        ungated = filters.run(stream, kind="complementary", tau_s=1.0)
+        gated = filters.run(stream, kind="complementary", tau_s=1.0, accel_gate=gate,
+                            keep_bias=True)
+        magnitude = math.sqrt(motion.G ** 2 + accel ** 2) - motion.G
+        rows.append({"accel_mps2": accel, "gate_mps2": gate, "magnitude_change_mps2": magnitude,
+                     "apparent_tilt_deg": motion.apparent_tilt_deg((accel, 0.0, 0.0)),
+                     "ungated_deg": filters.summarise(ungated)["final_deg"],
+                     "gated_deg": filters.summarise(gated["errs"])["final_deg"],
+                     "gate_fired_pct": 100.0 * gated["gate_fired"] / len(stream["rows"])})
+    static = motion.static_tilt(0.2, -0.15)
+    static_stream = sensors.sample(static, seed=1)
+    control = []
+    for threshold in GATE_STATIC_THRESHOLDS:
+        out = filters.run(static_stream, kind="complementary", tau_s=1.0, accel_gate=threshold,
+                          keep_bias=True)
+        control.append({"gate_mps2": threshold,
+                        "final_deg": filters.summarise(out["errs"])["final_deg"],
+                        "gate_fired_pct": 100.0 * out["gate_fired"] / len(static_stream["rows"])})
+    ungated_static = filters.summarise(
+        filters.run(static_stream, kind="complementary", tau_s=1.0))["final_deg"]
+    return {"rows": rows, "control": control, "ungated_static_deg": ungated_static}
+
+
+def gate_markdown(case) -> str:
+    out = ["| platform acceleration | magnitude change | tilt gravity explains | error, no gate | error, gated | gate shut |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in case["rows"]:
+        out.append("| %.1f m/s^2 | %.3f m/s^2 | %.2f deg | %.2f deg | %.2f deg | %.0f%% |" % (
+            r["accel_mps2"], r["magnitude_change_mps2"], r["apparent_tilt_deg"],
+            r["ungated_deg"], r["gated_deg"], r["gate_fired_pct"]))
+    return "\n".join(out)
+
+
+def gate_control_markdown(case) -> str:
+    out = ["| gate threshold | stationary platform, final error | gate shut |",
+           "| ---: | ---: | ---: |"]
+    out.append("| no gate | %.2f deg | - |" % case["ungated_static_deg"])
+    for r in case["control"]:
+        out.append("| %.2f m/s^2 | %.2f deg | %.1f%% |" % (
+            r["gate_mps2"], r["final_deg"], r["gate_fired_pct"]))
+    return "\n".join(out)
+
+
 def replace_block(path, name, text):
     src = path.read_text()
     start, end = "<!-- %s:start -->" % name, "<!-- %s:end -->" % name
@@ -345,7 +417,11 @@ def main():
     replace_block(README, "bias_estimate", bias_estimate_markdown(bias_est))
     lin = linear_accel_case()
     data["linear_accel"] = lin
+    gate = gate_case()
+    data["accel_gate"] = gate
     replace_block(README, "linear_accel", linear_accel_markdown(lin))
+    replace_block(README, "accel_gate", gate_markdown(gate))
+    replace_block(README, "gate_control", gate_control_markdown(gate))
     hard = hard_iron_sweep()
     data["hard_iron"] = hard
     replace_block(README, "hard_iron", hard_iron_markdown(hard))
