@@ -126,4 +126,24 @@ check("the README quotes the bias estimate table",
       all(line in readme for line in bench.bias_estimate_markdown(_bias_est).splitlines()))
 
 
+# --- a bias that walks, and the integral that is supposed to learn it --------------------
+_a = sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0)
+_b = sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0, gyro_bias_walk_dps_sqrt_s=0.0)
+check("the walk is off by default and the sensor stream is bit for bit the same",
+      _a["rows"][50]["gyro"] == _b["rows"][50]["gyro"] and "bias_trace_rad" not in _a)
+
+_walk_rows = bench.bias_walk_case(walks=(0.0, 0.05))
+check("a constant bias settles and a walking one never does",
+      _walk_rows[0]["settled_s"] is not None and _walk_rows[1]["settled_s"] is None
+      and _walk_rows[1]["err_dps"] > _walk_rows[0]["err_dps"], _walk_rows)
+
+_all_walk = bench.bias_walk_case()
+_walk_errs = [r["err_dps"] for r in _all_walk]
+check("the bias error grows with the walk", _walk_errs == sorted(_walk_errs), _walk_errs)
+check("and the largest walk tested is several times the constant-bias error",
+      _walk_errs[-1] > 3.0 * _walk_errs[0], _walk_errs)
+check("the README quotes the whole bias-walk table",
+      all(line in readme for line in
+          bench.bias_walk_markdown(_all_walk).splitlines() if line.startswith("|")))
+
 print("all %d checks passed" % ran[0])

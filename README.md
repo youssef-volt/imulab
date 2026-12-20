@@ -158,11 +158,46 @@ somewhere between 0.2 and 0.5 deg/s and is worth more the larger the bias gets -
 8.60 against 16.00, still growing but at half the rate. A bias estimator is only worth having when
 there is a bias, which is the kind of thing a single-row table hides.
 
+## A bias that walks, and what it does to the integral that learns it
+
+The Limits say the bias is constant, and that "a real gyro's bias walks, which is the one thing an
+integral term cannot follow". The section above measures the constant case: the integral recovers a
+fixed bias to a tenth of a degree per second. `sensors.sample` now takes
+`gyro_bias_walk_dps_sqrt_s`, a random walk in deg/s per sqrt(second), and the same estimator is asked
+for the bias the gyro has at the end rather than the one it started with.
+
+```bash
+python3 -c "import bench; print(bench.bias_walk_markdown(bench.bias_walk_case()))"
+```
+```
+| bias walk | worst-axis bias error at the end | within 10% of the true bias after |
+| ---: | ---: | ---: |
+| 0.00 deg/s/sqrt(s) | 0.086 deg/s | 20.6 s |
+| 0.01 deg/s/sqrt(s) | 0.189 deg/s | never |
+| 0.02 deg/s/sqrt(s) | 0.224 deg/s | never |
+| 0.05 deg/s/sqrt(s) | 0.330 deg/s | never |
+| 0.10 deg/s/sqrt(s) | 0.506 deg/s | never |
+```
+
+With a constant bias the integral recovers it to 0.086 deg/s and is within ten percent of the truth
+after 20.6 s. Let the bias walk and it never settles at any rate tested, and the error grows with the
+walk: 0.19 deg/s at 0.01, 0.22 at 0.02, 0.33 at 0.05, 0.51 at 0.10. An integral can only follow what
+it can integrate, and a random walk has no rate to find.
+
+A walk of 0.02 deg/s per sqrt(second) is an ordinary MEMS gyro, and it more than doubles the error
+the integral is left with. So the constant-bias result above is the best case for this estimator
+rather than a property of it, and how good it looks depends on how long the run is compared with the
+bias's own wander. The walk is off at zero, so every other table here is computed from exactly the
+streams it was computed from before - including their random draws, which is why the extra sampling
+only happens when the walk is on.
+
 ## Limits
 
-- **Synthetic sensors, no hardware.** The bias is constant, the noise is white and Gaussian, and
-  there is no scale factor, misalignment, vibration, or temperature. A real gyro's bias walks, which
-  is the one thing an integral term cannot follow.
+- **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no scale factor,
+  misalignment, vibration, or temperature. A real gyro's bias walks, and the section above now models
+  that: with `gyro_bias_walk_dps_sqrt_s` set, the integral that recovers a constant bias to 0.086
+  deg/s never settles at any walk rate tested, and an ordinary MEMS walk of 0.02 deg/s per
+  sqrt(second) more than doubles the error it is left with.
 - **The truth is analytic, the plant is not.** The filters integrate at the same rate the sensors are
   sampled, so there is no timing jitter, no dropped sample, and no delay between the two sensors.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
@@ -177,7 +212,7 @@ there is a bias, which is the kind of thing a single-row table hides.
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 56 checks
+python3 tests/test_imulab.py     # 61 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

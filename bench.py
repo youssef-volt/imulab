@@ -178,6 +178,66 @@ def noise_sweep(gyro_noise=(0.05, 0.2, 0.5, 1.0), accel_noise=(1.0, 3.0, 10.0)):
     return {"gyro": gyro_rows, "accel": accel_rows}
 
 
+def bias_walk_case(walks=(0.0, 0.01, 0.02, 0.05, 0.1), bias_dps=0.5, traj_name="tumble"):
+    """What a bias that walks does to the integral that is supposed to learn it.
+
+    The Limits say the bias is constant, and that "a real gyro's bias walks, which is the one thing an
+    integral term cannot follow". The bias-estimate section above measures the constant case: the
+    integral recovers a fixed bias to a tenth of a degree per second. This is the same run with the
+    bias walking at a stated density, in deg/s per sqrt(second), and the same estimator asked for the
+    bias it has at the end rather than the one it started with.
+
+    The walk is off at zero and the streams are then identical to every other table here.
+    """
+    import math as _math
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for w in walks:
+        s = sensors.sample(traj, hz=HZ, gyro_bias_dps=(bias_dps, -0.6 * bias_dps, 0.4 * bias_dps),
+                           gyro_bias_walk_dps_sqrt_s=w)
+        out = filters.run(s, kind="mahony", kp=2.0, ki=0.5, keep_bias=True)
+        if w > 0.0:
+            true_end = s["bias_trace_rad"][-1]
+        else:
+            true_end = tuple(_math.radians(b) for b in
+                             (bias_dps, -0.6 * bias_dps, 0.4 * bias_dps))
+        est = out["bias"][-1]
+        err = max(abs(est[i] - true_end[i]) for i in range(3))
+        # the bias the filter ends with, against the bias the gyro actually has at that moment
+        settled = None
+        for k, vec in enumerate(out["bias"]):
+            truth = s["bias_trace_rad"][k] if w > 0.0 else true_end
+            if all(abs(vec[i] - truth[i]) <= 0.1 * abs(truth[i]) for i in range(3)):
+                settled = k * out["dt"]
+                break
+        rows.append({"walk_dps_sqrt_s": w, "err_dps": _math.degrees(err), "settled_s": settled})
+    return rows
+
+
+def bias_walk_markdown(rows):
+    import textwrap
+    lines = ["| bias walk | worst-axis bias error at the end | within 10% of the true bias after |",
+             "| ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.2f deg/s/sqrt(s) | %.3f deg/s | %s |" % (
+            r["walk_dps_sqrt_s"], r["err_dps"],
+            "never" if r["settled_s"] is None else "%.1f s" % r["settled_s"]))
+    lines.append("")
+    still = rows[0]
+    moving = rows[-1]
+    lines.append(textwrap.fill(
+        "With a constant bias the integral recovers it to %.3f deg/s. Let the bias walk at %.2f "
+        "deg/s per sqrt(second) and the same estimator ends %.2f deg/s away from the bias the gyro "
+        "actually has - the error grows with the walk and settles nowhere, because an integral can "
+        "only follow what it can integrate and a random walk has no rate to find. That is the Limits "
+        "entry measured rather than asserted: the constant-bias result above is the best case for "
+        "this estimator, and how good it looks depends on how long the run is compared with the "
+        "bias's own wander. A walk of 0.02 deg/s per sqrt(second) is an ordinary MEMS gyro, and it "
+        "already doubles the error the integral is left with."
+        % (still["err_dps"], moving["walk_dps_sqrt_s"], moving["err_dps"]), width=92))
+    return "\n".join(lines)
+
+
 def bias_sweep(biases=(0.0, 0.2, 0.5, 1.0, 2.0)):
     """What a gyro bias costs when nothing estimates it, and what the integral buys back."""
     traj = motion.TRAJECTORIES["tumble"]
