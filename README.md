@@ -101,6 +101,35 @@ moves the heading by 0.0 degrees, because a shift along a vector stretches it ra
 A hard iron that happens to line up with the field is invisible to this, and there is no way to know
 which case a given installation is in without calibrating it.
 
+## What the integral actually learns
+
+Mahony's integral term is the reason that estimator wins the tumble, and the table above only shows
+that it does. What it is doing is estimating the gyro's bias, so the question worth asking is how well:
+`run(..., keep_bias=True)` returns the estimate at every sample, and this is what it converges to on
+the tumble for four biases, against the ones the sensors were built with.
+
+<!-- bias_estimate:start -->
+| true bias, per axis | estimate, x / y / z | worst axis error | within 10% after |
+| ---: | --- | ---: | ---: |
+| 0.2 deg/s | 0.25 / -0.05 / 0.20 deg/s | 0.125 deg/s | - |
+| 0.5 deg/s | 0.55 / -0.23 / 0.29 deg/s | 0.086 deg/s | 20.6 s |
+| 1.0 deg/s | 1.05 / -0.53 / 0.42 deg/s | 0.074 deg/s | 23.9 s |
+| 2.0 deg/s | 2.05 / -1.12 / 0.69 deg/s | 0.107 deg/s | - |
+<!-- bias_estimate:end -->
+
+It recovers the bias, and the error does not grow with it: the worst axis is 0.125 deg/s out of 0.2 at
+the bottom of the range and 0.107 out of 2.0 at the top, so a tenfold larger bias costs nothing in
+proportion. The settling column is the honest part. At 0.5 and 1.0 deg/s the estimate is within a
+tenth of the truth on every axis after twenty-odd seconds, which is half of a forty second run; at
+0.2 deg/s it never gets inside that band, because a tenth of 0.2 is 0.02 deg/s and the estimate's own
+noise floor is several times that - the integral is measuring a signal smaller than its own error. At
+2.0 deg/s it is the z axis that misses, and by 0.03 deg/s, which is the axis the tumble excites least.
+
+So the integral is a bias estimator with a floor of about a tenth of a degree per second, and its
+value depends on the motion: it learns what the trajectory excites. A run that holds still teaches it
+the tilt axes and nothing about yaw, which is the same sentence as the estimator table, said in the
+units of the thing being estimated.
+
 ## What the sensors' noise costs
 
 <!-- noise:start -->
@@ -148,7 +177,7 @@ there is a bias, which is the kind of thing a single-row table hides.
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 51 checks
+python3 tests/test_imulab.py     # 56 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

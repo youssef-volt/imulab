@@ -120,6 +120,49 @@ def hard_iron_markdown(rows):
     return "\n".join(lines)
 
 
+#: gyro biases the integral's estimate is measured at, deg/s on the first axis
+BIAS_CASE_DPS = (0.2, 0.5, 1.0, 2.0)
+
+
+def bias_estimate_case(biases=BIAS_CASE_DPS, traj_name="tumble"):
+    """What Mahony's integral learns, against the bias it was given.
+
+    The estimator table says the integral pays on the tumble; this says why, and how much of the bias
+    it actually recovers. The error is the estimate at the end of the run against the bias the sensors
+    were built with, and the time is the first moment the estimate is within a tenth of the truth on
+    every axis.
+    """
+    import math as _math
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for b in biases:
+        s = sensors.sample(traj, hz=HZ, gyro_bias_dps=(b, -0.6 * b, 0.4 * b))
+        out = filters.run(s, kind="mahony", kp=2.0, ki=0.5, keep_bias=True)
+        true = [_math.radians(b), _math.radians(-0.6 * b), _math.radians(0.4 * b)]
+        est = out["bias"][-1]
+        err = [abs(est[i] - true[i]) for i in range(3)]
+        settled = None
+        for k, vec in enumerate(out["bias"]):
+            if all(abs(vec[i] - true[i]) <= 0.1 * abs(true[i]) for i in range(3)):
+                settled = k * out["dt"]
+                break
+        rows.append({"bias_dps": b, "est_dps": [float(_math.degrees(c)) for c in est],
+                     "err_dps": float(_math.degrees(max(err))),
+                     "settled_s": settled})
+    return rows
+
+
+def bias_estimate_markdown(rows):
+    lines = ["| true bias, per axis | estimate, x / y / z | worst axis error | within 10% after |",
+             "| ---: | --- | ---: | ---: |"]
+    for r in rows:
+        e = r["est_dps"]
+        lines.append("| %.1f deg/s | %.2f / %.2f / %.2f deg/s | %.3f deg/s | %s |" % (
+            r["bias_dps"], e[0], e[1], e[2], r["err_dps"],
+            "-" if r["settled_s"] is None else "%.1f s" % r["settled_s"]))
+    return "\n".join(lines)
+
+
 def noise_sweep(gyro_noise=(0.05, 0.2, 0.5, 1.0), accel_noise=(1.0, 3.0, 10.0)):
     """What the two sensor noises cost, one at a time, on the tumble."""
     traj = motion.TRAJECTORIES["tumble"]
@@ -196,6 +239,9 @@ def main():
     replace_block(README, "errors", md_error(errors))
     replace_block(README, "noise", md_noise(noise))
     replace_block(README, "bias", md_bias(bias))
+    bias_est = bias_estimate_case()
+    data["bias_estimate"] = bias_est
+    replace_block(README, "bias_estimate", bias_estimate_markdown(bias_est))
     hard = hard_iron_sweep()
     data["hard_iron"] = hard
     replace_block(README, "hard_iron", hard_iron_markdown(hard))

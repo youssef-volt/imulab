@@ -112,4 +112,18 @@ check("the README quotes the hard-iron table",
       all(line in readme for line in bench.hard_iron_markdown(_hard).splitlines()))
 
 
+# what Mahony's integral learns: the bias itself
+_bias_est = bench.bias_estimate_case()
+check("the bias estimate is measured at four biases",
+      [r["bias_dps"] for r in _bias_est] == [0.2, 0.5, 1.0, 2.0])
+check("the integral recovers the bias it was given",
+      all(r["err_dps"] < 0.2 for r in _bias_est), _bias_est)
+check("and the error does not grow with the bias",
+      _bias_est[-1]["err_dps"] < 2.0 * _bias_est[0]["err_dps"], _bias_est)
+check("the middle biases settle inside a tenth within the run",
+      all(r["settled_s"] is not None for r in _bias_est[1:3]), _bias_est)
+check("the README quotes the bias estimate table",
+      all(line in readme for line in bench.bias_estimate_markdown(_bias_est).splitlines()))
+
+
 print("all %d checks passed" % ran[0])

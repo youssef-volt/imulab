@@ -59,7 +59,7 @@ def _unit(v):
 
 
 def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=True,
-        tau_mag_s=2.0, field_ref=motion.EARTH_FIELD_UT, mag_sign=-1.0):
+        tau_mag_s=2.0, field_ref=motion.EARTH_FIELD_UT, mag_sign=-1.0, keep_bias=False):
     """Filter one sample stream. Returns the error at every sample, degrees."""
     rows = samples["rows"]
     dt = samples["dt"]
@@ -69,6 +69,7 @@ def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=Tru
         q = _tilt_from_accel(rows[0]["accel"])
     bias = [0.0, 0.0, 0.0]
     errs = []
+    bias_trace = []
     for r in rows:
         w = list(r["gyro"])
         if kind == "mag":
@@ -101,6 +102,10 @@ def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=Tru
                     w[i] = w[i] - bias[i] + kp * e[i]
         q = quat.integrate_body_rate(q, w, dt)
         errs.append(quat.angle_between_deg(q, r["q"]))
+        if keep_bias:
+            bias_trace.append(tuple(bias))
+    if keep_bias:
+        return {"errs": errs, "bias": bias_trace, "dt": dt}
     return errs
 
 
