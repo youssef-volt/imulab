@@ -36,12 +36,15 @@ accelerometer noise 3 mg. Error is the rotation angle between the estimate and t
 | static | gyro only | 19.68 deg | 24.98 deg | 24.93 deg |
 | static | complementary, tau = 1 s | 1.73 deg | 2.70 deg | 2.60 deg |
 | static | Mahony, kp = 2, ki = 0.5 | 1.64 deg | 2.64 deg | 2.54 deg |
+| static | magnetometer, tau = 1 s | 1.10 deg | 1.74 deg | 1.06 deg |
 | yaw | gyro only | 11.83 deg | 14.95 deg | 14.76 deg |
 | yaw | complementary, tau = 1 s | 7.21 deg | 10.82 deg | 10.77 deg |
 | yaw | Mahony, kp = 2, ki = 0.5 | 7.54 deg | 13.47 deg | 13.46 deg |
+| yaw | magnetometer, tau = 1 s | 7.11 deg | 9.39 deg | 7.37 deg |
 | tumble | gyro only | 16.25 deg | 23.04 deg | 11.88 deg |
 | tumble | complementary, tau = 1 s | 3.44 deg | 6.12 deg | 6.10 deg |
 | tumble | Mahony, kp = 2, ki = 0.5 | 1.27 deg | 2.13 deg | 0.58 deg |
+| tumble | magnetometer, tau = 1 s | 1.16 deg | 1.79 deg | 1.37 deg |
 <!-- errors:end -->
 
 The gyro alone drifts to 25 degrees on a held tilt in 20 seconds, which is exactly what a 0.5 deg/s
@@ -52,6 +55,51 @@ the yaw error is the bias integrated and only partly pulled back, 7.2 degrees ov
 for the gyro alone. Mahony's integral pays off where the motion excites all three axes: on the tumble
 it is the best of the three at 1.27 degrees, and on yaw it is slightly worse than the complementary
 filter, because the bias estimate it learns is only as good as the tilt error that taught it.
+
+## What a magnetometer adds, and what it brings with it
+
+The Limits said nothing here uses a magnetometer, so yaw was a statement about two sensors alone.
+There is one now: an earth field with a 60 degree inclination, white noise in microtesla, and a
+hard-iron offset as a knob, because a real magnetometer carries the field of whatever it is bolted to.
+The estimator levels on the accelerometer and turns on the magnetometer - the heading is the angle
+between the two fields' horizontal parts, measured about the body's own up axis, so the field cannot
+pull the tilt the accelerometer has already set.
+
+<!-- errors:start -->
+<!-- errors:end -->
+
+The magnetometer has the lowest rms on the held tilt and the tumble - 1.10 degrees against the
+complementary filter's 1.73, and 1.16 against 3.44 - because those are the motions where yaw is the
+error that is left. Its final error on the tumble is 1.37 against Mahony's 0.58, so it is not the best
+column everywhere: the integral term ends a run better, and the magnetometer holds the average better.
+Both are in the table rather than one of them. On the yaw sweep it is only 7.37 against 10.77, and that is the honest half: a
+first-order heading correction lags a constant turn by about the turn rate times its time constant, so
+a 0.5 rad/s sweep with a 1 s gain cannot do better than a few degrees, and a faster gain trades that
+lag for noise.
+
+What the magnetometer brings with it is its own bias, and that one is not a lag:
+
+<!-- hard_iron:start -->
+| hard-iron offset | closed form atan(h / H_h) | the filter's final heading error | complementary, no magnetometer |
+| ---: | ---: | ---: | ---: |
+| 0 uT | 0.0 deg | 1.1 deg | 2.6 deg |
+| 2 uT | 5.2 deg | 4.3 deg | 2.6 deg |
+| 5 uT | 12.8 deg | 12.0 deg | 2.6 deg |
+| 10 uT | 24.4 deg | 23.9 deg | 2.6 deg |
+| 20 uT | 42.3 deg | 42.4 deg | 2.6 deg |
+<!-- hard_iron:end -->
+
+The filter converges to the closed form, `atan(h / H_h)` with `H_h` the horizontal component of the
+earth's field, to within a degree across the whole sweep: 4.3 degrees at 2 uT against 5.2 predicted,
+23.9 at 10 uT against 24.4, 42.4 at 20. That is what an uncalibrated magnetometer costs, and it is
+worth noticing that the complementary filter's number does not move at all - it has no heading
+reference to be biased, so it is blind rather than wrong.
+
+The offset used here is applied along the body's y axis, perpendicular to the horizontal field, and
+the direction matters more than it looks: the same 10 uT applied along the field instead of across it
+moves the heading by 0.0 degrees, because a shift along a vector stretches it rather than rotating it.
+A hard iron that happens to line up with the field is invisible to this, and there is no way to know
+which case a given installation is in without calibrating it.
 
 ## What the sensors' noise costs
 
@@ -88,15 +136,19 @@ there is a bias, which is the kind of thing a single-row table hides.
   is the one thing an integral term cannot follow.
 - **The truth is analytic, the plant is not.** The filters integrate at the same rate the sensors are
   sampled, so there is no timing jitter, no dropped sample, and no delay between the two sensors.
-- **Yaw is unobservable from gravity.** Nothing here uses a magnetometer, so the yaw figures are a
-  statement about what a gyro and an accelerometer can do alone, not about a full attitude solution.
+- **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
+  section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
+  from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
+  `atan(h / H_h)` for an uncalibrated hard-iron offset `h` - 23.9 degrees at 10 uT. Nothing here
+  calibrates that offset, models soft iron, tilt-dependent errors, or a field that is not the
+  reference it is given, and the reference is handed to the filter rather than estimated.
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
   in the same channel, and nothing here distinguishes the two.
 
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 40 checks
+python3 tests/test_imulab.py     # 51 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

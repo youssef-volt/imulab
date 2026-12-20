@@ -29,6 +29,15 @@
       "final_deg": 2.5421039688758
     },
     {
+      "trajectory": "static",
+      "estimator": "magnetometer, tau = 1 s",
+      "samples": 4001,
+      "mean_deg": 1.0466159410998825,
+      "rms_deg": 1.0958832343678166,
+      "max_deg": 1.7386856459534843,
+      "final_deg": 1.0635877925020467
+    },
+    {
       "trajectory": "yaw",
       "estimator": "gyro only",
       "samples": 8001,
@@ -56,6 +65,15 @@
       "final_deg": 13.455817087731793
     },
     {
+      "trajectory": "yaw",
+      "estimator": "magnetometer, tau = 1 s",
+      "samples": 8001,
+      "mean_deg": 6.903380637881127,
+      "rms_deg": 7.1115853141415615,
+      "max_deg": 9.38877049258614,
+      "final_deg": 7.37368101769733
+    },
+    {
       "trajectory": "tumble",
       "estimator": "gyro only",
       "samples": 8001,
@@ -81,6 +99,15 @@
       "rms_deg": 1.2699538856518666,
       "max_deg": 2.132200404405826,
       "final_deg": 0.5773424569091549
+    },
+    {
+      "trajectory": "tumble",
+      "estimator": "magnetometer, tau = 1 s",
+      "samples": 8001,
+      "mean_deg": 1.1263121731067247,
+      "rms_deg": 1.162646377786957,
+      "max_deg": 1.7892636870023426,
+      "final_deg": 1.3676071128774274
     }
   ],
   "noise": {

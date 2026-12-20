@@ -57,5 +57,16 @@ def gravity_body(q):
     return quat.rotate(quat.conjugate(q), (0.0, 0.0, G))
 
 
+#: the earth's field at a mid-latitude site, uT: horizontal and vertical components. The inclination
+#: is what makes a magnetometer's reading depend on the attitude the sensor is held at, and it is why
+#: a heading cannot be read straight off one axis.
+EARTH_FIELD_UT = (22.0, 0.0, 38.0)
+
+
+def field_body(q, field=EARTH_FIELD_UT):
+    """The magnetic field an ideal magnetometer measures in attitude q, uT."""
+    return quat.rotate(quat.conjugate(q), field)
+
+
 TRAJECTORIES = {"static": static_tilt(0.2, -0.15), "yaw": yaw_sweep(),
                 "tumble": tumble()}

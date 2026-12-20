@@ -30,6 +30,7 @@ ESTIMATORS = (
     ("gyro only", "gyro_only", {"use_accel": False}),
     ("complementary, tau = 1 s", "complementary", {"tau_s": 1.0}),
     ("Mahony, kp = 2, ki = 0.5", "mahony", {"kp": 2.0, "ki": 0.5}),
+    ("magnetometer, tau = 1 s", "mag", {"tau_s": 1.0, "tau_mag_s": 1.0}),
 )
 
 
@@ -81,6 +82,42 @@ def error_table():
             rep = filters.summarise(filters.run(samples, kind=kind, **kw))
             rows.append({"trajectory": name, "estimator": label, **rep})
     return rows
+
+
+#: hard-iron offsets the heading is priced at, uT, applied along the body's y axis - perpendicular to
+#: the horizontal part of the field at the starting attitude, which is the direction that rotates it
+HARD_IRON_UT = (0.0, 2.0, 5.0, 10.0, 20.0)
+
+
+def hard_iron_sweep(offsets=HARD_IRON_UT):
+    """What a magnetometer's own offset does to the heading, against the closed form.
+
+    A hard-iron offset is a field the sensor carries with it, so it turns with the body. Only the part
+    of it perpendicular to the horizontal field rotates the heading; a shift along the field stretches
+    it and leaves the direction alone. The closed form is ``atan(h / H_h)`` with ``H_h`` the earth's
+    horizontal component, and this is what the filter actually converges to.
+    """
+    import math as _math
+    traj = motion.TRAJECTORIES["static"]
+    h_h = motion.EARTH_FIELD_UT[0]
+    rows = []
+    for off in offsets:
+        s = sensors.sample(traj, hz=HZ, hard_iron_ut=(0.0, off, 0.0))
+        mag = filters.summarise(filters.run(s, kind="mag", tau_s=1.0, tau_mag_s=1.0))
+        comp = filters.summarise(filters.run(s, kind="complementary", tau_s=1.0))
+        rows.append({"offset_ut": off, "predicted_deg": _math.degrees(_math.atan2(off, h_h)),
+                     "mag_final_deg": mag["final_deg"], "complementary_final_deg": comp["final_deg"]})
+    return rows
+
+
+def hard_iron_markdown(rows):
+    lines = ["| hard-iron offset | closed form atan(h / H_h) | the filter's final heading error |"
+             " complementary, no magnetometer |",
+             "| ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.0f uT | %.1f deg | %.1f deg | %.1f deg |" % (
+            r["offset_ut"], r["predicted_deg"], r["mag_final_deg"], r["complementary_final_deg"]))
+    return "\n".join(lines)
 
 
 def noise_sweep(gyro_noise=(0.05, 0.2, 0.5, 1.0), accel_noise=(1.0, 3.0, 10.0)):
@@ -159,6 +196,9 @@ def main():
     replace_block(README, "errors", md_error(errors))
     replace_block(README, "noise", md_noise(noise))
     replace_block(README, "bias", md_bias(bias))
+    hard = hard_iron_sweep()
+    data["hard_iron"] = hard
+    replace_block(README, "hard_iron", hard_iron_markdown(hard))
     fig_path = figure_error()
     (DOCS / "index.html").write_text(
         "<!doctype html><meta charset='utf-8'><title>IMULab</title>"

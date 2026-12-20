@@ -22,9 +22,13 @@ def _gravity_from(q):
     return motion.gravity_body(q)
 
 
-def _error_axis(q, accel):
-    """The rotation that would bring the predicted gravity onto the measured one, as an axis-angle."""
-    pred = _gravity_from(q)
+def _error_axis(q, accel, field=None):
+    """The rotation that would bring the predicted gravity onto the measured one, as an axis-angle.
+
+    With ``field`` given, the prediction is that reference field rotated into the body frame instead
+    of gravity, which is what a magnetometer's correction needs.
+    """
+    pred = _gravity_from(q) if field is None else motion.field_body(q, field)
     pn = math.sqrt(sum(c * c for c in pred))
     an = math.sqrt(sum(c * c for c in accel))
     if pn == 0.0 or an == 0.0:
@@ -36,7 +40,26 @@ def _error_axis(q, accel):
     return (a[1] * p[2] - a[2] * p[1], a[2] * p[0] - a[0] * p[2], a[0] * p[1] - a[1] * p[0])
 
 
-def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=True):
+def _dot(a, b):
+    return sum(a[i] * b[i] for i in range(3))
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _horizontal(v, up):
+    d = _dot(v, up)
+    return tuple(v[i] - d * up[i] for i in range(3))
+
+
+def _unit(v):
+    n = math.sqrt(sum(c * c for c in v))
+    return (0.0, 0.0, 0.0) if n == 0.0 else tuple(c / n for c in v)
+
+
+def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=True,
+        tau_mag_s=2.0, field_ref=motion.EARTH_FIELD_UT, mag_sign=-1.0):
     """Filter one sample stream. Returns the error at every sample, degrees."""
     rows = samples["rows"]
     dt = samples["dt"]
@@ -48,7 +71,25 @@ def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=Tru
     errs = []
     for r in rows:
         w = list(r["gyro"])
-        if use_accel and kind in ("complementary", "mahony"):
+        if kind == "mag":
+            # the accelerometer levels the estimate, the magnetometer only turns it. The heading is
+            # the angle between the two fields' horizontal parts, measured about the body's own up
+            # axis, so a field with a large vertical component cannot pull the tilt the accelerometer
+            # has already set - which a plain cross product of the whole vectors would.
+            e_acc = _error_axis(q, r["accel"])
+            up = _unit(_gravity_from(q))
+            p = motion.field_body(q, field_ref)
+            mp = _horizontal(p, up)
+            mm = _horizontal(r["mag"], up)
+            cr = _cross(mp, mm)
+            mag_cr = math.sqrt(_dot(cr, cr))
+            yaw_err = math.atan2(mag_cr, _dot(mp, mm))
+            if _dot(cr, up) < 0.0:
+                yaw_err = -yaw_err
+            k_acc = 1.0 / max(tau_s, 1e-9)
+            k_mag = mag_sign / max(tau_mag_s, 1e-9)
+            w = [w[i] + k_acc * e_acc[i] + k_mag * yaw_err * up[i] for i in range(3)]
+        elif use_accel and kind in ("complementary", "mahony"):
             e = _error_axis(q, r["accel"])
             if kind == "complementary":
                 # one time constant: the accelerometer pulls the tilt back with gain 1/tau

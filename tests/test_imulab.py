@@ -85,4 +85,31 @@ for block, md in (("errors", bench.md_error(rows)), ("noise", bench.md_noise(noi
     for line in md.splitlines():
         check("the README quotes the %s table" % block, line in readme, line)
 
+# the magnetometer: what it adds, and the bias it brings
+_hard = bench.hard_iron_sweep()
+check("the hard-iron sweep is five offsets",
+      [r["offset_ut"] for r in _hard] == [0.0, 2.0, 5.0, 10.0, 20.0])
+check("the heading error grows with the offset, monotonically",
+      all(b["mag_final_deg"] > a["mag_final_deg"] for a, b in zip(_hard, _hard[1:])))
+check("and it lands on the closed form atan(h / H_h)",
+      all(abs(r["mag_final_deg"] - r["predicted_deg"]) < 2.0 for r in _hard), _hard)
+check("the filter with no magnetometer is blind to that offset, not wrong by it",
+      all(abs(r["complementary_final_deg"] - _hard[0]["complementary_final_deg"]) < 0.1 for r in _hard))
+# an offset along the field rather than across it does not turn the heading at all
+_along = sensors.sample(motion.TRAJECTORIES["static"], hz=200.0, hard_iron_ut=(10.0, 0.0, 0.0))
+check("an offset along the field is invisible to the heading",
+      filters.summarise(filters.run(_along, kind="mag", tau_s=1.0, tau_mag_s=1.0))["final_deg"] < 2.0)
+
+_by = {(r["trajectory"], r["estimator"]): r for r in rows}
+check("the magnetometer is the best estimator on the held tilt",
+      _by[("static", "magnetometer, tau = 1 s")]["final_deg"]
+      < _by[("static", "complementary, tau = 1 s")]["final_deg"])
+check("and on the tumble",
+      _by[("tumble", "magnetometer, tau = 1 s")]["rms_deg"]
+      < _by[("tumble", "complementary, tau = 1 s")]["rms_deg"])
+
+check("the README quotes the hard-iron table",
+      all(line in readme for line in bench.hard_iron_markdown(_hard).splitlines()))
+
+
 print("all %d checks passed" % ran[0])
