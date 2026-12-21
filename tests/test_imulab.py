@@ -249,6 +249,22 @@ check("no delay is the sensor streams every other table was built from",
       == [r["accel"] for r in sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0,
                                              accel_delay_s=0.0)["rows"]])
 
+_drops = bench.drop_sweep()
+check("dropping no samples is bit-identical to the streams every other table was built from",
+      [r["gyro"] for r in sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0, drop_prob=0.0)["rows"]]
+      == [r["gyro"] for r in sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0)["rows"]])
+check("a dropped sample costs both filters a little and neither of them a cliff",
+      all(b["complementary_deg"] > a["complementary_deg"]
+          and b["mahony_deg"] > a["mahony_deg"] for a, b in zip(_drops, _drops[1:]))
+      and _drops[-1]["complementary_deg"] - _drops[0]["complementary_deg"] < 1.5
+      and _drops[-1]["mahony_deg"] - _drops[0]["mahony_deg"] < 1.0, _drops)
+check("and at one percent it is inside a fifth of a degree of the clean run",
+      _drops[1]["complementary_deg"] - _drops[0]["complementary_deg"] < 0.2
+      and _drops[1]["mahony_deg"] - _drops[0]["mahony_deg"] < 0.2, _drops)
+check("the README quotes the drop table",
+      all(line in readme for line in bench.drop_markdown(_drops).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

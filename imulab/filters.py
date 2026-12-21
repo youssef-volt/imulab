@@ -78,6 +78,7 @@ def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=Tru
     errs = []
     bias_trace = []
     for r in rows:
+        step_dt = r.get("dt", dt)
         w = list(r["gyro"])
         believes_accel = True
         if accel_gate is not None:
@@ -111,9 +112,9 @@ def run(samples, kind="complementary", tau_s=1.0, kp=1.0, ki=0.05, use_accel=Tru
                 w = [w[i] + k * e[i] for i in range(3)]
             else:
                 for i in range(3):
-                    bias[i] -= ki * e[i] * dt
+                    bias[i] -= ki * e[i] * step_dt
                     w[i] = w[i] - bias[i] + kp * e[i]
-        q = quat.integrate_body_rate(q, w, dt)
+        q = quat.integrate_body_rate(q, w, step_dt)
         errs.append(quat.angle_between_deg(q, r["q"]))
         if keep_bias:
             bias_trace.append(tuple(bias))

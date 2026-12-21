@@ -252,6 +252,41 @@ def bias_sweep(biases=(0.0, 0.2, 0.5, 1.0, 2.0)):
     return rows
 
 
+def drop_sweep(probs=(0.0, 0.01, 0.05, 0.2), seeds=(3,)):
+    """Dropped samples: the driver reports the last reading again, and the clock does not lie.
+
+    The Limits say jitter and dropped samples are absent. A dropped sample is the cheaper of the two
+    and the one a real bus does: the driver hands the filter the previous reading again, tagged with
+    the elapsed time it covers, so the integration is right and the measurement is stale. Zero has to
+    be bit-identical to the streams every other table here was built from, which is why the drop
+    decision draws from its own random stream.
+    """
+    traj = motion.TRAJECTORIES["tumble"]
+    rows = []
+    for p in probs:
+        peaks = {"complementary": [], "mahony": [], "integral": []}
+        for seed in seeds:
+            s = sensors.sample(traj, hz=HZ, drop_prob=p, seed=seed)
+            peaks["complementary"].append(max(filters.run(s, kind="complementary", tau_s=1.0)))
+            peaks["mahony"].append(max(filters.run(s, kind="mahony", kp=2.0, ki=0.5)))
+            peaks["integral"].append(max(filters.run(s, kind="mahony", kp=2.0, ki=0.5)))
+        rows.append({"drop_prob": p,
+                     "complementary_deg": sum(peaks["complementary"]) / len(seeds),
+                     "mahony_deg": sum(peaks["mahony"]) / len(seeds)})
+    return rows
+
+
+def drop_markdown(rows) -> str:
+    out = ["<!-- drops:start -->",
+           "| samples dropped | complementary, peak | Mahony, peak |",
+           "| ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f%% | %.2f deg | %.2f deg |" % (
+            100.0 * r["drop_prob"], r["complementary_deg"], r["mahony_deg"]))
+    out.append("<!-- drops:end -->")
+    return "\n".join(out)
+
+
 def md_error(rows):
     lines = ["| trajectory | estimator | rms | max | final |",
              "| --- | --- | ---: | ---: | ---: |"]

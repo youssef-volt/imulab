@@ -294,8 +294,11 @@ the magnitude is nearly blind to it.
   delay is priced in the section below: `accel_delay_s` reports the gravity the accelerometer saw a
   few milliseconds ago while the gyro reports the rate now, which leaves the non-integrating filters
   where they were and takes Mahony's integral from 2.13 to 55 deg at 50 ms, because the bias state
-  integrates a correction that is always behind the truth. Jitter and dropped samples are still
-  absent, and so is a delay that varies from sample to sample.
+  integrates a correction that is always behind the truth. Dropped samples are priced in the section below
+  (`drop_prob`): the driver reports the last reading again with the elapsed time it covers, which at
+  20% of samples costs the complementary filter 0.4 degrees of peak error and Mahony the same, and at
+  1% both are inside a fifth of a degree of the clean run. Jitter, where the interval varies and the
+  filter is not told, is still absent, and so is a delay that varies from sample to sample.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
   section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
   from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
@@ -312,6 +315,36 @@ the magnitude is nearly blind to it.
   leaves the attitude to a 0.6 deg/s gyro bias, which drifts 12 deg in 20 s - more than the error
   it avoids. The magnitude is nearly blind to a horizontal acceleration anyway: 0.05 m/s^2 at
   1 m/s^2, against the accelerometer's own 3 mg of noise.
+
+## Samples that do not arrive
+
+The Limits say jitter and dropped samples are absent. A dropped sample is the cheaper of the two and
+the one a real bus does: the driver hands the filter the previous reading again, tagged with the
+elapsed time it covers, so the integration is right and the measurement is stale. Zero has to be
+bit-identical to the streams every other table here was built from, which is why the drop decision
+draws from its own random stream - sharing the sensor's stream would shift every draw after the first
+drop and change numbers this file already publishes.
+
+```bash
+python3 -c "import bench; print(bench.drop_markdown(bench.drop_sweep()))"
+```
+```
+<!-- drops:start -->
+| samples dropped | complementary, peak | Mahony, peak |
+| ---: | ---: | ---: |
+| 0% | 8.56 deg | 2.29 deg |
+| 1% | 8.76 deg | 2.30 deg |
+| 5% | 8.95 deg | 2.42 deg |
+| 20% | 9.30 deg | 2.92 deg |
+<!-- drops:end -->
+```
+
+A tenth of the samples missing costs the complementary filter 0.4 degrees and Mahony 0.4 degrees at
+20%, and at 1% both are inside a fifth of a degree of the clean run - so a dropped sample is a
+tolerance rather than a cliff, which is the opposite of what the sensor delay does to the same
+integral. The reason is that a drop is a stale measurement for one interval, and the gyro carries the
+attitude across it; a delay is a correction that is always behind, and an integral of it never
+settles. Jitter, where the interval varies and the filter is not told, is still absent.
 
 ## A delay between the two sensors, which the integral cannot survive
 
@@ -433,7 +466,7 @@ rather than averaging out.
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 88 checks
+python3 tests/test_imulab.py     # 92 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

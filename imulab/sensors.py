@@ -40,12 +40,15 @@ def _apply(m, v):
 def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_hz=0.2,
            accel_noise_mg=3.0, seed=1, mag_noise_ut=0.5, hard_iron_ut=(0.0, 0.0, 0.0),
            gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0,
-           misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0):
+           misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0, drop_prob=0.0):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
     # after the first sample, which would change numbers this repository already publishes
     rng_mag = random.Random(seed * 7919 + 17)
+    #: the drop decision gets its own stream too: drawing it from ``rng`` would shift every gyro and
+    #: accelerometer draw after the first drop, which would change numbers this repository publishes
+    rng_drop = random.Random(seed * 104729 + 7)
     dt = 1.0 / hz
     n = int(round(traj["duration_s"] * hz)) + 1
     bias = list(math.radians(b) for b in gyro_bias_dps)
@@ -95,6 +98,15 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
             gyro = _apply(mount, gyro)
             acc = _apply(mount, acc)
             mag = _apply(mount, mag)
+        if drop_prob > 0.0 and rows and rng_drop.random() < drop_prob:
+            # a dropped sample: the driver reports the previous reading again and the elapsed time
+            # it covers, which is what a filter with a sample counter but no new data sees. The row
+            # carries its own dt so the integration is still the true elapsed time - what is stale is
+            # the measurement, not the clock.
+            prev = rows[-1]
+            rows.append({"t": t, "q": q, "gyro": prev["gyro"], "accel": prev["accel"],
+                         "mag": prev["mag"], "dt": t - prev["t"], "dropped": True})
+            continue
         rows.append({"t": t, "q": q, "gyro": gyro, "accel": acc, "mag": mag})
     out = {"hz": hz, "dt": dt, "rows": rows, "bias_dps": tuple(gyro_bias_dps)}
     if bias_trace:
