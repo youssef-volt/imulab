@@ -207,6 +207,28 @@ check("the README quotes the scale-factor table the code produces",
       all(line in readme for line in bench.scale_markdown(_scale).splitlines()
           if line.startswith("|")))
 
+_mis = bench.misalignment_case()
+_mis_static = bench.misalignment_static()
+check("a level platform with a mounting error settles at exactly the mounting angle",
+      all(abs(r["difference_deg"]) < 1e-9 for r in _mis_static), _mis_static)
+check("the mounting matrix is a rotation: orthonormal rows, determinant one",
+      abs(sensors.misalignment_matrix((0.7, -1.3, 2.1))[0][0] ** 2
+          + sensors.misalignment_matrix((0.7, -1.3, 2.1))[0][1] ** 2
+          + sensors.misalignment_matrix((0.7, -1.3, 2.1))[0][2] ** 2 - 1.0) < 1e-12
+      and abs(sensors.misalignment_matrix((0.0, 0.0, 0.0))[1][1] - 1.0) < 1e-15)
+check("no misalignment is the sensor streams every other table was built from",
+      [r["gyro"] for r in sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0)["rows"]]
+      == [r["gyro"] for r in sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0,
+                                            misalignment_deg=(0.0, 0.0, 0.0))["rows"]])
+check("the mounting error costs the integral-bearing estimator the most",
+      _mis[-1]["integral_max_deg"] > 1.5 * _mis[0]["integral_max_deg"]
+      and _mis[-1]["complementary_max_deg"] < 1.2 * _mis[0]["complementary_max_deg"], _mis)
+check("the README quotes the misalignment tables the code produces",
+      all(line in readme for line in
+          (bench.misalignment_markdown(_mis) + "\n"
+           + bench.misalignment_static_markdown(_mis_static)).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

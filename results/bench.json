@@ -355,5 +355,59 @@
       "mag_final_deg": 42.388046908266595,
       "complementary_final_deg": 2.6010885761529283
     }
+  ],
+  "misalignment": [
+    {
+      "misalignment_deg": 0.0,
+      "complementary_max_deg": 6.118981410410355,
+      "no_integral_max_deg": 6.095540889023278,
+      "integral_max_deg": 2.132200404405826
+    },
+    {
+      "misalignment_deg": 0.5,
+      "complementary_max_deg": 6.084559408136852,
+      "no_integral_max_deg": 6.082342670434544,
+      "integral_max_deg": 2.2099765845608017
+    },
+    {
+      "misalignment_deg": 1.0,
+      "complementary_max_deg": 6.093346020077438,
+      "no_integral_max_deg": 6.112498459953479,
+      "integral_max_deg": 2.5519028260481207
+    },
+    {
+      "misalignment_deg": 2.0,
+      "complementary_max_deg": 6.2843870664893595,
+      "no_integral_max_deg": 6.352442260403643,
+      "integral_max_deg": 3.3568612483435976
+    },
+    {
+      "misalignment_deg": 3.0,
+      "complementary_max_deg": 6.910157850592672,
+      "no_integral_max_deg": 7.009318215282645,
+      "integral_max_deg": 4.245547702363705
+    }
+  ],
+  "misalignment_static": [
+    {
+      "misalignment_deg": 0.5,
+      "converged_deg": 0.4999999999999031,
+      "difference_deg": -9.692247004977617e-14
+    },
+    {
+      "misalignment_deg": 1.0,
+      "converged_deg": 0.9999999999997249,
+      "difference_deg": -2.751132655021138e-13
+    },
+    {
+      "misalignment_deg": 2.0,
+      "converged_deg": 1.9999999999998004,
+      "difference_deg": -1.9961809982760315e-13
+    },
+    {
+      "misalignment_deg": 3.0,
+      "converged_deg": 2.999999999999602,
+      "difference_deg": -3.979039320256561e-13
+    }
   ]
 }

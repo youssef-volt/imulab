@@ -457,6 +457,85 @@ def scale_markdown(rows):
     return "\n".join(lines)
 
 
+#: mounting angles the misalignment table walks, degrees about the body x axis
+MISALIGNMENTS = (0.0, 0.5, 1.0, 2.0, 3.0)
+
+
+def misalignment_case(angles=MISALIGNMENTS, traj_name="tumble"):
+    """A sensor block bolted on crooked, which is a tilt error that does not average away.
+
+    The Limits say there is no misalignment here. A mounting angle rotates the sensor block with
+    respect to the body, so the accelerometer reports gravity along the wrong axes and the gyro
+    reports one axis's rate on another. It is a bias-shaped error - it is there when the platform is
+    still - and this is what it costs the three estimators on the tumble.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for angle in angles:
+        s = sensors.sample(traj, hz=HZ, misalignment_deg=(angle, 0.0, 0.0))
+        comp = filters.summarise(filters.run(s, kind="complementary", tau_s=1.0))
+        noint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.0))
+        withint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))
+        rows.append({"misalignment_deg": angle,
+                     "complementary_max_deg": comp["max_deg"],
+                     "no_integral_max_deg": noint["max_deg"],
+                     "integral_max_deg": withint["max_deg"]})
+    return rows
+
+
+def misalignment_markdown(rows):
+    import textwrap
+    lines = ["| Mounting error | complementary, max tilt error | Mahony without the integral |"
+             " Mahony with it |",
+             "| ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.1f deg | %.2f deg | %.2f deg | %.2f deg |" % (
+            r["misalignment_deg"], r["complementary_max_deg"], r["no_integral_max_deg"],
+            r["integral_max_deg"]))
+    lines.append("")
+    first, last = rows[0], rows[-1]
+    lines.append(textwrap.fill(
+        "The two estimators without an integral hardly notice: %.2f to %.2f deg for a mounting "
+        "error of %.1f deg, because the tilt the accelerometer invents is a fixed offset in the body "
+        "frame and a tumbling platform spends half its time on each side of it. The estimator with "
+        "the integral goes from %.2f to %.2f deg - it doubles - for the same reason the scale error "
+        "hurt it: the bias state is being asked to explain a rate error that is not a bias, and the "
+        "one estimator that beats a constant bias is the one a mounting error ruins." % (
+            first["complementary_max_deg"], last["complementary_max_deg"],
+            last["misalignment_deg"], first["integral_max_deg"], last["integral_max_deg"]),
+        width=92))
+    return "\n".join(lines)
+
+
+def misalignment_static(angles=(0.5, 1.0, 2.0, 3.0)):
+    """The closed form, on sensors with nothing else wrong with them.
+
+    A block mounted at ``eps`` to a platform that is level reports gravity along an axis turned by
+    ``eps``, so the tilt the accelerometer is consistent with is ``eps`` and a filter that converges
+    to it is wrong by exactly that. This is the check the misalignment model has to pass: it is not
+    a fit to a plausible-looking curve, it is the angle itself.
+    """
+    traj = motion.static_tilt(0.0, 0.0)
+    rows = []
+    for angle in angles:
+        s = sensors.sample(traj, hz=HZ, gyro_bias_dps=(0.0, 0.0, 0.0),
+                           gyro_noise_dps_sqrt_hz=0.0, accel_noise_mg=0.0,
+                           misalignment_deg=(angle, 0.0, 0.0))
+        errs = filters.run(s, kind="complementary", tau_s=1.0)
+        rows.append({"misalignment_deg": angle, "converged_deg": errs[-1],
+                     "difference_deg": errs[-1] - angle})
+    return rows
+
+
+def misalignment_static_markdown(rows):
+    lines = ["| Mounting error | Tilt error it settles at | Difference |",
+             "| ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.1f deg | %.6f deg | %+.1e deg |" % (
+            r["misalignment_deg"], r["converged_deg"], r["difference_deg"]))
+    return "\n".join(lines)
+
+
 def replace_block(path, name, text):
     src = path.read_text()
     start, end = "<!-- %s:start -->" % name, "<!-- %s:end -->" % name
@@ -492,6 +571,12 @@ def main():
     replace_block(README, "hard_iron", hard_iron_markdown(hard))
     scale = scale_case()
     replace_block(README, "scale", scale_markdown(scale))
+    mis = misalignment_case()
+    mis_static = misalignment_static()
+    data["misalignment"] = mis
+    data["misalignment_static"] = mis_static
+    replace_block(README, "misalignment", misalignment_markdown(mis))
+    replace_block(README, "misalignment_static", misalignment_static_markdown(mis_static))
     # written at the end, so every section the README quotes is in the file rather than only the
     # first three: the bias estimate, the hard-iron sweep and the linear-acceleration case were
     # computed after the write and left out of it
@@ -503,7 +588,10 @@ def main():
         "<img style='width:100%%' src='%s' alt='error against time'>" % data_uri(fig_path) +
         "<h2>Error against the closed form</h2>" + _table(md_error(errors)) +
         "<h2>Sensor noise</h2>" + _table(md_noise(noise)) +
-        "<h2>Gyro bias</h2>" + _table(md_bias(bias)))
+        "<h2>Gyro bias</h2>" + _table(md_bias(bias)) +
+        "<h2>A mounting error</h2>" + _table(misalignment_markdown(mis)) +
+        "<h3>The closed form, with nothing else wrong with the sensors</h3>"
+        + _table(misalignment_static_markdown(mis_static)))
     for r in errors:
         print("%-8s %-28s rms %6.2f  max %6.2f" % (
             r["trajectory"], r["estimator"], r["rms_deg"], r["max_deg"]))

@@ -3,7 +3,8 @@
 The gyro reports the body rate with a constant bias and white noise whose size is a density: a
 noise density in deg/s/sqrt(Hz) is multiplied by 1/sqrt(dt) to give the per-sample standard
 deviation. The accelerometer reports specific force with white noise in mg, and nothing else: no
-scale factor, no misalignment, no vibration, which is the limit this package states.
+scale factor, no misalignment, no vibration, which is the limit this package states. A scale factor
+and a mounting misalignment are both priced now; the vibration and the temperature are not.
 """
 
 from __future__ import annotations
@@ -14,9 +15,32 @@ import random
 from . import motion, quat
 
 
+def misalignment_matrix(angles_deg=(0.0, 0.0, 0.0)):
+    """The rotation from body axes to sensor axes, as a 3x3 tuple of rows.
+
+    A sensor block is bolted to a platform, and it is never bolted on straight. Three mounting angles
+    describe it exactly: the block is rotated by ``Rz(rz) Ry(ry) Rx(rx)`` with respect to the body, so
+    a vector in body axes is ``R v`` in the sensor's own axes. Every sensor on the block shares the
+    matrix, which is what makes it different from a per-sensor error.
+    """
+    rx, ry, rz = (math.radians(a) for a in angles_deg)
+    cx, sx, cy, sy, cz, sz = (math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry),
+                              math.cos(rz), math.sin(rz))
+    return (
+        (cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx),
+        (sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx),
+        (-sy, cy * sx, cy * cx),
+    )
+
+
+def _apply(m, v):
+    return tuple(m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2] for i in range(3))
+
+
 def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_hz=0.2,
            accel_noise_mg=3.0, seed=1, mag_noise_ut=0.5, hard_iron_ut=(0.0, 0.0, 0.0),
-           gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0):
+           gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0,
+           misalignment_deg=(0.0, 0.0, 0.0)):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -33,6 +57,11 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
     bias_trace = []
     gyro_sigma = math.radians(gyro_noise_dps_sqrt_hz) / math.sqrt(dt)
     accel_sigma = accel_noise_mg * 1e-3 * motion.G
+    # a mounting error rotates every sensor on the block into the frame it is actually bolted in.
+    # Zero is the identity and then nothing is multiplied, so the draws and the numbers every other
+    # table here was built from are untouched.
+    mount = misalignment_matrix(misalignment_deg)
+    square = any(abs(a) > 0.0 for a in misalignment_deg)
     rows = []
     for k in range(n):
         t = k * dt
@@ -55,6 +84,10 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
         acc = tuple(c + rng.gauss(0.0, accel_sigma) for c in specific)
         mag = tuple(c + hard_iron_ut[i] + rng_mag.gauss(0.0, mag_noise_ut)
                     for i, c in enumerate(motion.field_body(q)))
+        if square:
+            gyro = _apply(mount, gyro)
+            acc = _apply(mount, acc)
+            mag = _apply(mount, mag)
         rows.append({"t": t, "q": q, "gyro": gyro, "accel": acc, "mag": mag})
     out = {"hz": hz, "dt": dt, "rows": rows, "bias_dps": tuple(gyro_bias_dps)}
     if bias_trace:

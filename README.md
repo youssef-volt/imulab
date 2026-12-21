@@ -270,8 +270,12 @@ the magnitude is nearly blind to it.
 
 ## Limits
 
-- **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no misalignment,
-  vibration, or temperature. A scale factor error is priced in the section below: it is invisible on a
+- **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no vibration and
+  no temperature. A mounting misalignment is priced in the section below: three angles rotate the
+  whole block, every sensor shares the matrix, and on a level platform the error it settles at is the
+  mounting angle itself, to six decimals. What that model does not have is a separate matrix per
+  sensor, a non-orthogonal (scale-and-skew) calibration, or a mounting that changes with temperature.
+  A scale factor error is priced in the section below: it is invisible on a
   platform that is not turning, costs the complementary filter and the integral-free Mahony the same
   11.8 deg on the tumble at 2%, and costs the integral 30.97 deg - the estimator that beats the others
   on a constant bias is the one a scale error ruins. A real gyro's bias walks, and the section above now models
@@ -325,10 +329,60 @@ which is the whole trade in one row.
 The static control, for completeness: 2.704 deg at 0% and 2.704 deg at 2%, the same number to three
 decimals, because a rate of zero times any scale factor is zero.
 
+## A mounting error, which is a tilt error that does not average away
+
+The Limits say there is no misalignment. A sensor block is bolted to a platform and it is never bolted
+on straight: three mounting angles describe it exactly, the block is rotated by `Rz Ry Rx` with
+respect to the body, and every sensor on it shares the matrix - which is what makes it different from
+a per-sensor error, and why the gyro and the accelerometer go wrong together.
+
+It is bias-shaped, not noise-shaped, so it does not average away. On a platform held level with
+nothing else wrong with the sensors, the tilt the accelerometer is consistent with is the mounting
+angle itself, and a filter that converges to it is wrong by exactly that:
+
+<!-- misalignment_static:start -->
+| Mounting error | Tilt error it settles at | Difference |
+| ---: | ---: | ---: |
+| 0.5 deg | 0.500000 deg | -9.7e-14 deg |
+| 1.0 deg | 1.000000 deg | -2.8e-13 deg |
+| 2.0 deg | 2.000000 deg | -2.0e-13 deg |
+| 3.0 deg | 3.000000 deg | -4.0e-13 deg |
+<!-- misalignment_static:end -->
+
+That is the check this model has to pass, and it passes it to six decimals - the error is the angle,
+not a curve that resembles one. Which means the number to remember is the boring one: a 3 degree
+mounting error is 3 degrees of tilt every time the platform is still, and no amount of averaging
+takes it out.
+
+On the tumble, with the sensors' own noise and bias back on:
+
+<!-- misalignment:start -->
+| Mounting error | complementary, max tilt error | Mahony without the integral | Mahony with it |
+| ---: | ---: | ---: | ---: |
+| 0.0 deg | 6.12 deg | 6.10 deg | 2.13 deg |
+| 0.5 deg | 6.08 deg | 6.08 deg | 2.21 deg |
+| 1.0 deg | 6.09 deg | 6.11 deg | 2.55 deg |
+| 2.0 deg | 6.28 deg | 6.35 deg | 3.36 deg |
+| 3.0 deg | 6.91 deg | 7.01 deg | 4.25 deg |
+
+The two estimators without an integral hardly notice: 6.12 to 6.91 deg for a mounting error
+of 3.0 deg, because the tilt the accelerometer invents is a fixed offset in the body frame
+and a tumbling platform spends half its time on each side of it. The estimator with the
+integral goes from 2.13 to 4.25 deg - it doubles - for the same reason the scale error hurt
+it: the bias state is being asked to explain a rate error that is not a bias, and the one
+estimator that beats a constant bias is the one a mounting error ruins.
+<!-- misalignment:end -->
+
+The uncomfortable part is the two columns on the left: a mounting error that is worth 3 degrees the
+moment the platform is still moves the worst-case tilt of a tumbling platform by less than one. So a
+bench test that only tumbles the rig passes a block that is bolted on crooked, and the static test
+above is the one that catches it - which is also the reason a mounting error is worth calibrating
+rather than averaging out.
+
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 78 checks
+python3 tests/test_imulab.py     # 83 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a
