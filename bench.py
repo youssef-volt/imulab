@@ -611,3 +611,64 @@ def _table(md):
 
 if __name__ == "__main__":
     main()
+
+
+DELAYS = (0.0, 0.005, 0.01, 0.02, 0.05)
+
+
+def delay_sweep(delays=DELAYS, traj_name="tumble"):
+    """What a delay between the two sensor streams costs the attitude, in degrees.
+
+    The Limits say the filters integrate at the same rate the sensors are sampled, so there is no
+    delay between the two. This is that delay: the gyro reports the rate now and the accelerometer
+    reports the gravity it saw a few milliseconds ago, which is what two buses and two drivers look
+    like. A delay is not a noise - it is a rotation, so it does not average away, and the filter is
+    corrected towards an attitude the platform has already left.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for delay in delays:
+        s = sensors.sample(traj, hz=HZ, accel_delay_s=delay)
+        comp = filters.summarise(filters.run(s, kind="complementary", tau_s=1.0))
+        noint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.0))
+        withint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))
+        rows.append({"delay_ms": 1000.0 * delay,
+                     "complementary_max_deg": comp["max_deg"],
+                     "no_integral_max_deg": noint["max_deg"],
+                     "integral_max_deg": withint["max_deg"]})
+    return rows
+
+
+def delay_static_control(delay_s=0.05):
+    """The same delay on a platform that is not moving: the stale gravity is the same gravity."""
+    traj = motion.TRAJECTORIES["static"]
+    out = {}
+    for delay in (0.0, delay_s):
+        s = sensors.sample(traj, hz=HZ, accel_delay_s=delay)
+        out["%.0f" % (1000.0 * delay)] = filters.summarise(
+            filters.run(s, kind="complementary", tau_s=1.0))["max_deg"]
+    return out
+
+
+def delay_markdown(rows):
+    import textwrap
+    lines = ["| accelerometer delay | complementary, max tilt error | Mahony without the integral | Mahony with it |",
+             "| ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.0f ms | %.2f deg | %.2f deg | %.2f deg |" % (
+            r["delay_ms"], r["complementary_max_deg"], r["no_integral_max_deg"],
+            r["integral_max_deg"]))
+    lines.append("")
+    first, last = rows[0], rows[-1]
+    lines.append(textwrap.fill(
+        "On the tumble a %.0f ms delay leaves the complementary filter where it was - %.2f deg "
+        "against %.2f at zero - and Mahony without its integral the same, %.2f against %.2f. A few "
+        "milliseconds on a four-second tumble is a fraction of a degree of phase, and neither filter "
+        "is built to notice it. Switch the integral on and the same %.0f ms costs %.2f deg against "
+        "%.2f, twenty-six times the error, because the bias state is now integrating a correction "
+        "that is always a little behind the truth and that error does not average out, it "
+        "accumulates."
+        % (last["delay_ms"], last["complementary_max_deg"], first["complementary_max_deg"],
+           last["no_integral_max_deg"], rows[0]["no_integral_max_deg"], last["delay_ms"],
+           last["integral_max_deg"], first["integral_max_deg"]), width=92))
+    return "\n".join(lines)

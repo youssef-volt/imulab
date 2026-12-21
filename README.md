@@ -283,7 +283,12 @@ the magnitude is nearly blind to it.
   deg/s never settles at any walk rate tested, and an ordinary MEMS walk of 0.02 deg/s per
   sqrt(second) more than doubles the error it is left with.
 - **The truth is analytic, the plant is not.** The filters integrate at the same rate the sensors are
-  sampled, so there is no timing jitter, no dropped sample, and no delay between the two sensors.
+  sampled, so there is no timing jitter, no dropped sample, and no delay between the two sensors. The
+  delay is priced in the section below: `accel_delay_s` reports the gravity the accelerometer saw a
+  few milliseconds ago while the gyro reports the rate now, which leaves the non-integrating filters
+  where they were and takes Mahony's integral from 2.13 to 55 deg at 50 ms, because the bias state
+  integrates a correction that is always behind the truth. Jitter and dropped samples are still
+  absent, and so is a delay that varies from sample to sample.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
   section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
   from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
@@ -300,6 +305,45 @@ the magnitude is nearly blind to it.
   leaves the attitude to a 0.6 deg/s gyro bias, which drifts 12 deg in 20 s - more than the error
   it avoids. The magnitude is nearly blind to a horizontal acceleration anyway: 0.05 m/s^2 at
   1 m/s^2, against the accelerometer's own 3 mg of noise.
+
+## A delay between the two sensors, which the integral cannot survive
+
+The Limits say there is no delay between the two sensor streams: the filters read the gyro and the
+accelerometer at the same instant, which is not what two buses and two drivers do. `accel_delay_s`
+puts one in: the gyro reports the rate now, the accelerometer reports the gravity it saw that many
+milliseconds ago. A delay is not a noise - it is a phase, so it does not average away, and the filter
+is being corrected towards an attitude the platform has already left.
+
+```bash
+python3 -c "import bench; print(bench.delay_markdown(bench.delay_sweep()))"
+```
+```
+<!-- delay:start -->
+| accelerometer delay | complementary, max tilt error | Mahony without the integral | Mahony with it |
+| ---: | ---: | ---: | ---: |
+| 0 ms | 6.12 deg | 6.10 deg | 2.13 deg |
+| 5 ms | 6.11 deg | 6.08 deg | 5.37 deg |
+| 10 ms | 6.09 deg | 6.05 deg | 11.20 deg |
+| 20 ms | 6.03 deg | 5.94 deg | 22.63 deg |
+| 50 ms | 5.66 deg | 5.22 deg | 55.00 deg |
+<!-- delay:end -->
+```
+
+On the tumble a 50 ms delay leaves the complementary filter where it was - 5.66 deg against 6.12 at
+zero - and Mahony without its integral the same, 5.22 against 6.10. A few milliseconds on a
+four-second tumble is a fraction of a degree of phase, and neither filter is built to notice it; the
+few percent it moves in the other direction is the phase of the correction shifting against the
+error the gyro bias has already built, and it is too small to make a claim of.
+
+What is not small is the integral. The same 50 ms takes Mahony with `ki = 0.5` from 2.13 deg to 55,
+twenty-six times the error, and it is monotone in the delay: 5.37, 11.20, 22.63, 55.00. The bias
+state is integrating a correction that is always a little behind the truth, so it walks away in the
+direction the delay biases it, and the attitude follows the bias. This is the one estimator in the
+file that beats the others on a constant bias, and it is the one a delay destroys - the same shape
+as the scale-factor result above, where the integral turned a 2% scale error into a 31 deg one.
+
+The control is the static platform: 2.70 deg at 0 ms and 2.70 deg at 50 ms, because a platform that
+is not moving has no phase to lag. So the column is measuring the delay and not the arithmetic.
 
 ## A scale factor error, which the integral makes worse
 
@@ -382,7 +426,7 @@ rather than averaging out.
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 83 checks
+python3 tests/test_imulab.py     # 88 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

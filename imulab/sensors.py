@@ -40,7 +40,7 @@ def _apply(m, v):
 def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_hz=0.2,
            accel_noise_mg=3.0, seed=1, mag_noise_ut=0.5, hard_iron_ut=(0.0, 0.0, 0.0),
            gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0,
-           misalignment_deg=(0.0, 0.0, 0.0)):
+           misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -75,7 +75,14 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
         # term cannot learn it away. Off at zero, and then the draws are exactly as they were.
         gyro = tuple(w[i] * (1.0 + gyro_scale_error_pct) + bias[i] + rng.gauss(0.0, gyro_sigma)
                      for i in range(3))
-        specific = motion.gravity_body(q)
+        # a transport delay on the accelerometer alone: the gyro reports the rate now and the
+        # accelerometer reports the gravity it saw ``accel_delay_s`` ago, which is what a filter
+        # that reads the two on different buses sees. Zero is the same attitude and the same draws,
+        # so every other table here is untouched.
+        if accel_delay_s > 0.0:
+            specific = motion.gravity_body(traj["attitude"](max(0.0, t - accel_delay_s)))
+        else:
+            specific = motion.gravity_body(q)
         extra = traj.get("specific_force_extra_mps2")
         if extra is not None:
             # a moving platform: the accelerometer cannot tell this from gravity, which is the point

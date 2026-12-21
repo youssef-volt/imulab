@@ -229,6 +229,26 @@ check("the README quotes the misalignment tables the code produces",
            + bench.misalignment_static_markdown(_mis_static)).splitlines()
           if line.startswith("|")))
 
+_delay = bench.delay_sweep()
+check("a delay is invisible to the filters without an integral and ruinous to the one with it",
+      abs(_delay[-1]["complementary_max_deg"] - _delay[0]["complementary_max_deg"])
+      < 0.1 * _delay[0]["complementary_max_deg"]
+      and _delay[-1]["integral_max_deg"] > 10.0 * _delay[0]["integral_max_deg"], _delay)
+check("the delay is monotone in the estimator that has a bias state",
+      all(_delay[i]["integral_max_deg"] < _delay[i + 1]["integral_max_deg"]
+          for i in range(len(_delay) - 1)),
+      [round(r["integral_max_deg"], 2) for r in _delay])
+_delay_static = bench.delay_static_control()
+check("a delay on a platform that is not moving changes nothing",
+      abs(_delay_static["0"] - _delay_static["50"]) < 1e-9, _delay_static)
+check("the README quotes the delay table",
+      all(line in readme for line in bench.delay_markdown(_delay).splitlines()
+          if line.startswith("|")))
+check("no delay is the sensor streams every other table was built from",
+      [r["accel"] for r in sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0)["rows"]]
+      == [r["accel"] for r in sensors.sample(motion.TRAJECTORIES["tumble"], hz=200.0,
+                                             accel_delay_s=0.0)["rows"]])
+
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 
