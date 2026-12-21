@@ -16,7 +16,7 @@ from . import motion, quat
 
 def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_hz=0.2,
            accel_noise_mg=3.0, seed=1, mag_noise_ut=0.5, hard_iron_ut=(0.0, 0.0, 0.0),
-           gyro_bias_walk_dps_sqrt_s=0.0):
+           gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -41,7 +41,11 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
         if walk_sigma > 0.0:
             bias = [b + walk_sigma * rng.gauss(0.0, 1.0) for b in bias]
             bias_trace.append(tuple(bias))
-        gyro = tuple(w[i] + bias[i] + rng.gauss(0.0, gyro_sigma) for i in range(3))
+        # a scale factor error multiplies the rate, so it is invisible when the platform is still and
+        # proportional to how fast it turns - the opposite of a bias, and the reason an integral
+        # term cannot learn it away. Off at zero, and then the draws are exactly as they were.
+        gyro = tuple(w[i] * (1.0 + gyro_scale_error_pct) + bias[i] + rng.gauss(0.0, gyro_sigma)
+                     for i in range(3))
         specific = motion.gravity_body(q)
         extra = traj.get("specific_force_extra_mps2")
         if extra is not None:

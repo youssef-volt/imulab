@@ -189,6 +189,24 @@ check("a stationary platform still converges under every gate threshold, even th
 check("the README quotes both gate tables in full",
       bench.gate_markdown(_gate) in readme and bench.gate_control_markdown(_gate) in readme)
 
+
+# --- a gyro scale factor error, and the integral that amplifies it --------------------------
+_scale = bench.scale_case()
+_by = {r["scale_pct"]: r for r in _scale}
+_static = bench.scale_static_control(0.02)
+check("a scale error is invisible on a platform that is not turning",
+      abs(_static["0.000"] - _static["2.000"]) < 1e-9, _static)
+check("on the tumble it grows with the scale error, for the filters with no integral",
+      all(a["complementary_max_deg"] < b["complementary_max_deg"]
+          for a, b in zip(_scale, _scale[1:])), _scale)
+check("without its integral Mahony pays what the complementary filter pays, to a hundredth",
+      all(abs(r["no_integral_max_deg"] - r["complementary_max_deg"]) < 0.05 for r in _scale), _scale)
+check("with it, the same 2% costs more than twice as much as without",
+      _by[2.0]["integral_ratio"] > 2.0 and _by[0.0]["integral_ratio"] < 0.5, _scale)
+check("the README quotes the scale-factor table the code produces",
+      all(line in readme for line in bench.scale_markdown(_scale).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

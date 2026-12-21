@@ -392,6 +392,71 @@ def gate_control_markdown(case) -> str:
     return "\n".join(out)
 
 
+SCALES = (0.0, 0.005, 0.01, 0.02)
+
+
+def scale_case(scales=SCALES, traj_name="tumble"):
+    """A gyro scale factor error, which is the one imperfection an integral makes worse.
+
+    The Limits say there is no scale factor here. A scale error multiplies the rate, so it is
+    invisible on a platform that is not turning and grows with how fast it turns - the opposite of a
+    bias, which is what an integral term is built to learn. This runs the tumble at each scale error
+    with the complementary filter and with Mahony's integral switched off and on, so the integral's
+    own contribution is the difference between the last two columns rather than an inference.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for pct in scales:
+        s = sensors.sample(traj, hz=HZ, gyro_scale_error_pct=pct)
+        comp = filters.summarise(filters.run(s, kind="complementary", tau_s=1.0))
+        noint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.0))
+        withint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))
+        rows.append({"scale_pct": 100.0 * pct,
+                     "complementary_max_deg": comp["max_deg"],
+                     "no_integral_max_deg": noint["max_deg"],
+                     "integral_max_deg": withint["max_deg"],
+                     "integral_ratio": withint["max_deg"] / noint["max_deg"]})
+    return rows
+
+
+def scale_static_control(scale_pct=0.02):
+    """The same error on a platform that is not turning: nothing to multiply, nothing to see."""
+    traj = motion.TRAJECTORIES["static"]
+    out = {}
+    for pct in (0.0, scale_pct):
+        s = sensors.sample(traj, hz=HZ, gyro_scale_error_pct=pct)
+        out["%.3f" % (100.0 * pct)] = filters.summarise(
+            filters.run(s, kind="complementary", tau_s=1.0))["max_deg"]
+    return out
+
+
+def scale_markdown(rows):
+    import textwrap
+    lines = ["| gyro scale error | complementary, max tilt error | Mahony without the integral | Mahony with it | integral makes it |",
+             "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.1f%% | %.2f deg | %.2f deg | %.2f deg | %.2fx |" % (
+            r["scale_pct"], r["complementary_max_deg"], r["no_integral_max_deg"],
+            r["integral_max_deg"], r["integral_ratio"]))
+    lines.append("")
+    first, last = rows[0], rows[-1]
+    lines.append(textwrap.fill(
+        "At %.1f%% the complementary filter's worst tilt error goes from %.2f to %.2f deg, and "
+        "Mahony without its integral goes from %.2f to %.2f - the same story, because a scale error "
+        "is a rate error and neither of them has anything that claims to know the rate. Switch the "
+        "integral on and the same %.1f%% costs %.2f deg, %.1fx what the estimator without it pays: "
+        "the bias state chases an error that reverses every time the tumble reverses, so it never "
+        "converges on it, and it ends up carrying the mismatch into the attitude. At zero scale error "
+        "the integral takes the error from %.2f deg to %.2f; at %.1f%% it takes it from %.2f to "
+        "%.2f, which is the whole trade in one row." % (
+            last["scale_pct"], first["complementary_max_deg"], last["complementary_max_deg"],
+            first["no_integral_max_deg"], last["no_integral_max_deg"], last["scale_pct"],
+            last["integral_max_deg"], last["integral_ratio"],
+            first["no_integral_max_deg"], first["integral_max_deg"],
+            last["scale_pct"], last["no_integral_max_deg"], last["integral_max_deg"]), width=92))
+    return "\n".join(lines)
+
+
 def replace_block(path, name, text):
     src = path.read_text()
     start, end = "<!-- %s:start -->" % name, "<!-- %s:end -->" % name
@@ -425,6 +490,8 @@ def main():
     hard = hard_iron_sweep()
     data["hard_iron"] = hard
     replace_block(README, "hard_iron", hard_iron_markdown(hard))
+    scale = scale_case()
+    replace_block(README, "scale", scale_markdown(scale))
     # written at the end, so every section the README quotes is in the file rather than only the
     # first three: the bias estimate, the hard-iron sweep and the linear-acceleration case were
     # computed after the write and left out of it

@@ -270,8 +270,11 @@ the magnitude is nearly blind to it.
 
 ## Limits
 
-- **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no scale factor,
-  misalignment, vibration, or temperature. A real gyro's bias walks, and the section above now models
+- **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no misalignment,
+  vibration, or temperature. A scale factor error is priced in the section below: it is invisible on a
+  platform that is not turning, costs the complementary filter and the integral-free Mahony the same
+  11.8 deg on the tumble at 2%, and costs the integral 30.97 deg - the estimator that beats the others
+  on a constant bias is the one a scale error ruins. A real gyro's bias walks, and the section above now models
   that: with `gyro_bias_walk_dps_sqrt_s` set, the integral that recovers a constant bias to 0.086
   deg/s never settles at any walk rate tested, and an ordinary MEMS walk of 0.02 deg/s per
   sqrt(second) more than doubles the error it is left with.
@@ -294,10 +297,38 @@ the magnitude is nearly blind to it.
   it avoids. The magnitude is nearly blind to a horizontal acceleration anyway: 0.05 m/s^2 at
   1 m/s^2, against the accelerometer's own 3 mg of noise.
 
+## A scale factor error, which the integral makes worse
+
+The Limits say there is no scale factor on these sensors. It is the one imperfection that behaves
+opposite to a bias: a bias is there when the platform is still, a scale error is not, because it
+multiplies the rate. So a platform that is not turning cannot see it at all - the static control below
+gives the same 2.70 deg at 0% and at 2% - and a tumble pays for it in proportion to how fast it turns.
+
+<!-- scale:start -->
+| gyro scale error | complementary, max tilt error | Mahony without the integral | Mahony with it | integral makes it |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0% | 6.12 deg | 6.10 deg | 2.13 deg | 0.35x |
+| 0.5% | 7.53 deg | 7.51 deg | 7.35 deg | 0.98x |
+| 1.0% | 8.96 deg | 8.93 deg | 15.23 deg | 1.70x |
+| 2.0% | 11.84 deg | 11.80 deg | 30.97 deg | 2.63x |
+
+At 2.0% the complementary filter's worst tilt error goes from 6.12 to 11.84 deg, and Mahony
+without its integral goes from 6.10 to 11.80 - the same story, because a scale error is a
+rate error and neither of them has anything that claims to know the rate. Switch the
+integral on and the same 2.0% costs 30.97 deg, 2.6x what the estimator without it pays: the
+bias state chases an error that reverses every time the tumble reverses, so it never
+converges on it, and it ends up carrying the mismatch into the attitude. At zero scale error
+the integral takes the error from 6.10 deg to 2.13; at 2.0% it takes it from 11.80 to 30.97,
+which is the whole trade in one row.
+<!-- scale:end -->
+
+The static control, for completeness: 2.704 deg at 0% and 2.704 deg at 2%, the same number to three
+decimals, because a rate of zero times any scale factor is zero.
+
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 73 checks
+python3 tests/test_imulab.py     # 78 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a
