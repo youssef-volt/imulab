@@ -1,5 +1,12 @@
 # IMULab
 
+<p align="center">
+  <img alt="python" src="https://img.shields.io/badge/python-3.10%2B-0b7285?style=flat-square">
+  <img alt="deps" src="https://img.shields.io/badge/deps-matplotlib-0b7285?style=flat-square">
+  <img alt="attitude" src="https://img.shields.io/badge/attitude-estimators-1f6f43?style=flat-square">
+  <img alt="code licence" src="https://img.shields.io/badge/code%20licence-not%20chosen-6b7280?style=flat-square">
+</p>
+
 Attitude estimation, checked against a truth it cannot fake. Three estimators - a gyro integrated on
 its own, a complementary filter, and a Mahony nonlinear observer - run on the same synthetic sensor
 stream, and every number below is their error against a trajectory whose attitude is a closed form.
