@@ -40,7 +40,8 @@ def _apply(m, v):
 def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_hz=0.2,
            accel_noise_mg=3.0, seed=1, mag_noise_ut=0.5, hard_iron_ut=(0.0, 0.0, 0.0),
            gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0,
-           misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0, drop_prob=0.0):
+           misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0, drop_prob=0.0,
+           jitter_frac=0.0):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -49,6 +50,9 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
     #: the drop decision gets its own stream too: drawing it from ``rng`` would shift every gyro and
     #: accelerometer draw after the first drop, which would change numbers this repository publishes
     rng_drop = random.Random(seed * 104729 + 7)
+    #: and the jitter its own, for the same reason: a jittered clock that shared a stream would
+    #: shift every draw after it and change numbers this repository already publishes
+    rng_jitter = random.Random(seed * 15485863 + 3)
     dt = 1.0 / hz
     n = int(round(traj["duration_s"] * hz)) + 1
     bias = list(math.radians(b) for b in gyro_bias_dps)
@@ -66,8 +70,18 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
     mount = misalignment_matrix(misalignment_deg)
     square = any(abs(a) > 0.0 for a in misalignment_deg)
     rows = []
+    t = 0.0
     for k in range(n):
-        t = k * dt
+        if jitter_frac > 0.0:
+            # a real bus does not deliver on the nominal clock: the interval wanders, and the filter
+            # is not told - it integrates every sample as if it were ``dt``. The rows carry no dt in
+            # this mode, so the filter uses the nominal one, and the truth is sampled where the
+            # sample actually fell. At zero this is ``k * dt`` exactly and every existing table is
+            # untouched, draws included.
+            if k > 0:
+                t += dt * (1.0 + rng_jitter.uniform(-jitter_frac, jitter_frac))
+        else:
+            t = k * dt
         q = traj["attitude"](t)
         w = traj["omega"](t)
         if walk_sigma > 0.0:

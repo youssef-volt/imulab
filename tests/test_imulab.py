@@ -265,6 +265,19 @@ check("the README quotes the drop table",
       all(line in readme for line in bench.drop_markdown(_drops).splitlines()
           if line.startswith("|")))
 
+_jit = bench.jitter_sweep()
+check("a jitter of zero is the clean stream, draw for draw",
+      all(a["gyro"] == b["gyro"] and a["accel"] == b["accel"]
+          for a, b in zip(sensors.sample(motion.TRAJECTORIES["tumble"], hz=100, seed=0)["rows"],
+                          sensors.sample(motion.TRAJECTORIES["tumble"], hz=100, jitter_frac=0.0,
+                                         seed=0)["rows"])))
+check("and a jittered clock moves the paired error upwards on every seed, monotonically in the jitter",
+      all(r["mahony_delta_min_deg"] > 0.0 for r in _jit[1:])
+      and all(b["mahony_delta_deg"] > a["mahony_delta_deg"] for a, b in zip(_jit, _jit[1:])), _jit)
+check("the README quotes the jitter table",
+      all(line in readme for line in bench.jitter_markdown(_jit).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

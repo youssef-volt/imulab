@@ -356,6 +356,48 @@
       "complementary_final_deg": 2.6010885761529283
     }
   ],
+  "jitter": [
+    {
+      "jitter_frac": 0.0,
+      "complementary_delta_deg": 0.0,
+      "mahony_delta_deg": 0.0,
+      "mahony_delta_min_deg": 0.0,
+      "mahony_delta_max_deg": 0.0,
+      "seeds": 4
+    },
+    {
+      "jitter_frac": 0.02,
+      "complementary_delta_deg": 0.04455272207611105,
+      "mahony_delta_deg": 0.07122957084921,
+      "mahony_delta_min_deg": 0.00926025324490487,
+      "mahony_delta_max_deg": 0.12825791927752306,
+      "seeds": 4
+    },
+    {
+      "jitter_frac": 0.05,
+      "complementary_delta_deg": 0.11230875418112607,
+      "mahony_delta_deg": 0.1786797208910189,
+      "mahony_delta_min_deg": 0.02338264816011426,
+      "mahony_delta_max_deg": 0.32177658250306473,
+      "seeds": 4
+    },
+    {
+      "jitter_frac": 0.1,
+      "complementary_delta_deg": 0.2275461918241386,
+      "mahony_delta_deg": 0.40780492573486626,
+      "mahony_delta_min_deg": 0.047533880498178416,
+      "mahony_delta_max_deg": 0.6474444175202017,
+      "seeds": 4
+    },
+    {
+      "jitter_frac": 0.2,
+      "complementary_delta_deg": 0.46594670190948784,
+      "mahony_delta_deg": 1.044495201956041,
+      "mahony_delta_min_deg": 0.09810506190160595,
+      "mahony_delta_max_deg": 1.5449549526647748,
+      "seeds": 4
+    }
+  ],
   "misalignment": [
     {
       "misalignment_deg": 0.0,

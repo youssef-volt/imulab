@@ -276,6 +276,54 @@ def drop_sweep(probs=(0.0, 0.01, 0.05, 0.2), seeds=(3,)):
     return rows
 
 
+def jitter_sweep(jitters=(0.0, 0.02, 0.05, 0.10, 0.20), seeds=(0, 1, 2, 3)) -> list[dict]:
+    """What a clock that wanders costs, when the filter is not told it wandered.
+
+    The Limits say jitter is absent: every sample arrives on the nominal interval and the filter
+    integrates it as one. This makes the interval wander by a fraction of itself and leaves the
+    filter integrating the nominal dt, which is what a driver with no timestamp does. Zero is the
+    nominal clock and bit-identical to the streams every other table was built from.
+
+    The comparison is paired: every jittered run is read against the same seed's clean run, because
+    the seed-to-seed spread of this trajectory is several degrees and a mean over seeds would hide a
+    sub-degree effect inside it. What the table reports is the difference, seed by seed.
+    """
+    traj = motion.TRAJECTORIES["tumble"]
+
+    def peaks(j: float, seed: int) -> tuple[float, float]:
+        s = sensors.sample(traj, hz=HZ, jitter_frac=j, seed=seed)
+        return (max(filters.run(s, kind="complementary", tau_s=1.0)),
+                max(filters.run(s, kind="mahony", kp=2.0, ki=0.5)))
+
+    clean = {seed: peaks(0.0, seed) for seed in seeds}
+    rows = []
+    for j in jitters:
+        comp_d, mah_d = [], []
+        for seed in seeds:
+            c, m = peaks(j, seed)
+            comp_d.append(c - clean[seed][0])
+            mah_d.append(m - clean[seed][1])
+        rows.append({"jitter_frac": j,
+                     "complementary_delta_deg": sum(comp_d) / len(comp_d),
+                     "mahony_delta_deg": sum(mah_d) / len(mah_d),
+                     "mahony_delta_min_deg": min(mah_d),
+                     "mahony_delta_max_deg": max(mah_d),
+                     "seeds": len(seeds)})
+    return rows
+
+
+def jitter_markdown(rows) -> str:
+    out = ["<!-- jitter:start -->",
+           "| interval jitter | complementary, change | Mahony, change | Mahony change, seed range |",
+           "| ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f%% | %+.2f deg | %+.2f deg | %+.2f to %+.2f deg |" % (
+            100.0 * r["jitter_frac"], r["complementary_delta_deg"], r["mahony_delta_deg"],
+            r["mahony_delta_min_deg"], r["mahony_delta_max_deg"]))
+    out.append("<!-- jitter:end -->")
+    return "\n".join(out)
+
+
 def drop_markdown(rows) -> str:
     out = ["<!-- drops:start -->",
            "| samples dropped | complementary, peak | Mahony, peak |",
@@ -606,6 +654,9 @@ def main():
     replace_block(README, "hard_iron", hard_iron_markdown(hard))
     scale = scale_case()
     replace_block(README, "scale", scale_markdown(scale))
+    jit = jitter_sweep()
+    data["jitter"] = jit
+    replace_block(README, "jitter", jitter_markdown(jit))
     mis = misalignment_case()
     mis_static = misalignment_static()
     data["misalignment"] = mis

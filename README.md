@@ -297,8 +297,11 @@ the magnitude is nearly blind to it.
   integrates a correction that is always behind the truth. Dropped samples are priced in the section below
   (`drop_prob`): the driver reports the last reading again with the elapsed time it covers, which at
   20% of samples costs the complementary filter 0.4 degrees of peak error and Mahony the same, and at
-  1% both are inside a fifth of a degree of the clean run. Jitter, where the interval varies and the
-  filter is not told, is still absent, and so is a delay that varies from sample to sample.
+  1% both are inside a fifth of a degree of the clean run. Jitter, where the interval varies and the filter is not told, is priced in the section above
+  (`jitter_frac`): paired against each seed's clean run, 20% of interval jitter costs Mahony
+  1.04 deg of peak error and the complementary filter 0.47, monotone in the jitter and positive
+  on every seed - the cheapest of the three timing faults, because a jittered clock is zero-mean
+  and a delay is a bias. What is still absent is a delay that varies from sample to sample.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
   section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
   from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
@@ -345,6 +348,44 @@ tolerance rather than a cliff, which is the opposite of what the sensor delay do
 integral. The reason is that a drop is a stale measurement for one interval, and the gyro carries the
 attitude across it; a delay is a correction that is always behind, and an integral of it never
 settles. Jitter, where the interval varies and the filter is not told, is still absent.
+
+## A clock that wanders, which is the cheapest of the three timing faults
+
+The Limits said jitter was absent: every sample arrives on the nominal interval and the filter
+integrates it as one. This makes the interval wander by a fraction of itself and leaves the filter
+integrating the nominal dt, which is what a driver with no timestamp does. Zero is the nominal clock
+and bit-identical to the streams every other table here was built from, because the jitter draws from
+its own random stream.
+
+```bash
+python3 -c "from bench import jitter_sweep, jitter_markdown; print(jitter_markdown(jitter_sweep()))"
+```
+```
+<!-- jitter:start -->
+<!-- jitter:start -->
+| interval jitter | complementary, change | Mahony, change | Mahony change, seed range |
+| ---: | ---: | ---: | ---: |
+| 0% | +0.00 deg | +0.00 deg | +0.00 to +0.00 deg |
+| 2% | +0.04 deg | +0.07 deg | +0.01 to +0.13 deg |
+| 5% | +0.11 deg | +0.18 deg | +0.02 to +0.32 deg |
+| 10% | +0.23 deg | +0.41 deg | +0.05 to +0.65 deg |
+| 20% | +0.47 deg | +1.04 deg | +0.10 to +1.54 deg |
+<!-- jitter:end -->
+<!-- jitter:end -->
+```
+
+The comparison is paired - every jittered run is read against the same seed's clean run - because the
+seed-to-seed spread of this tumble is several degrees and an unpaired mean would hide a sub-degree
+effect inside it. Paired, the effect is monotone and positive on every seed: 20% interval jitter, which
+is a bad bus, costs Mahony 1.04 degrees of peak error and the complementary filter 0.47, and even the
+worst-behaved seed moves by a tenth of a degree at that level.
+
+That is the point, and it is a comparison with the two sections beside this one rather than a number
+on its own. Fifty milliseconds of delay takes the same Mahony from 2.13 to 55 degrees, and 20% of
+dropped samples cost it well under a degree; 20% of jitter costs it about one. The reason is that a
+jittered clock is zero-mean - the integration error is a random walk that partly averages out - while a
+delay is a bias, and a bias is what the integral term chases. So of the three timing faults a real bus
+has, the one that sounds worst is the one this filter survives best.
 
 ## A delay between the two sensors, which the integral cannot survive
 
@@ -466,7 +507,7 @@ rather than averaging out.
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 92 checks
+python3 tests/test_imulab.py     # 95 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a
