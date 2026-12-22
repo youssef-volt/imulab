@@ -41,7 +41,7 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
            accel_noise_mg=3.0, seed=1, mag_noise_ut=0.5, hard_iron_ut=(0.0, 0.0, 0.0),
            gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0,
            misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0, drop_prob=0.0,
-           jitter_frac=0.0):
+           jitter_frac=0.0, accel_delay_jitter_s=0.0):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -53,6 +53,9 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
     #: and the jitter its own, for the same reason: a jittered clock that shared a stream would
     #: shift every draw after it and change numbers this repository already publishes
     rng_jitter = random.Random(seed * 15485863 + 3)
+    #: the delay jitter gets its own stream as well, for the same reason: a varying delay that shared
+    #: a stream would shift every draw after it and change numbers this repository already publishes
+    rng_delay = random.Random(seed * 32452843 + 11)
     dt = 1.0 / hz
     n = int(round(traj["duration_s"] * hz)) + 1
     bias = list(math.radians(b) for b in gyro_bias_dps)
@@ -96,8 +99,16 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
         # accelerometer reports the gravity it saw ``accel_delay_s`` ago, which is what a filter
         # that reads the two on different buses sees. Zero is the same attitude and the same draws,
         # so every other table here is untouched.
-        if accel_delay_s > 0.0:
-            specific = motion.gravity_body(traj["attitude"](max(0.0, t - accel_delay_s)))
+        # the delay itself can wander: a bus with a queue delivers each sample a little earlier or
+        # later than the last one. The mean is ``accel_delay_s`` and ``accel_delay_jitter_s`` is the
+        # half-width of a uniform draw about it, from its own stream, so a zero half-width leaves the
+        # delay - and every table here - exactly as it was.
+        delay = accel_delay_s
+        if accel_delay_jitter_s > 0.0:
+            delay = max(0.0, accel_delay_s
+                        + rng_delay.uniform(-accel_delay_jitter_s, accel_delay_jitter_s))
+        if delay > 0.0:
+            specific = motion.gravity_body(traj["attitude"](max(0.0, t - delay)))
         else:
             specific = motion.gravity_body(q)
         extra = traj.get("specific_force_extra_mps2")

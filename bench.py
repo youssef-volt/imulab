@@ -655,6 +655,9 @@ def main():
     jit = jitter_sweep()
     data["jitter"] = jit
     replace_block(README, "jitter", jitter_markdown(jit))
+    djit = delay_jitter_sweep()
+    data["delay_jitter"] = djit
+    replace_block(README, "delay_jitter", delay_jitter_markdown(djit))
     mis = misalignment_case()
     mis_static = misalignment_static()
     data["misalignment"] = mis
@@ -693,8 +696,6 @@ def _table(md):
     return "".join(out)
 
 
-if __name__ == "__main__":
-    main()
 
 
 DELAYS = (0.0, 0.005, 0.01, 0.02, 0.05)
@@ -721,6 +722,43 @@ def delay_sweep(delays=DELAYS, traj_name="tumble"):
                      "no_integral_max_deg": noint["max_deg"],
                      "integral_max_deg": withint["max_deg"]})
     return rows
+
+
+def delay_jitter_sweep(mean_delay=0.02, jitters=(0.0, 0.005, 0.01, 0.02),
+                       seeds=(0, 1, 2), traj_name="tumble"):
+    """A delay that varies from sample to sample, against the same mean delay held constant.
+
+    The Limits say what is still absent is a delay that varies. It is the one of the three timing
+    faults that is neither a bias nor a clock: the mean delay still rotates the correction the
+    integral is chasing, and the variation about that mean is zero-mean, so part of it should average
+    away. The comparison is paired against the same seed's constant-delay run, because the seed
+    spread here is larger than the effect.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for j in jitters:
+        deltas = []
+        for seed in seeds:
+            base = sensors.sample(traj, hz=HZ, accel_delay_s=mean_delay, seed=seed)
+            var = sensors.sample(traj, hz=HZ, accel_delay_s=mean_delay, seed=seed,
+                                 accel_delay_jitter_s=j)
+            b = filters.summarise(filters.run(base, kind="mahony", kp=2.0, ki=0.5))["max_deg"]
+            v = filters.summarise(filters.run(var, kind="mahony", kp=2.0, ki=0.5))["max_deg"]
+            deltas.append(v - b)
+        rows.append({"jitter_ms": 1000.0 * j, "mean_delay_ms": 1000.0 * mean_delay,
+                     "delta_deg": sum(deltas) / len(deltas),
+                     "delta_min_deg": min(deltas), "delta_max_deg": max(deltas),
+                     "seeds": len(deltas)})
+    return rows
+
+
+def delay_jitter_markdown(rows):
+    out = ["| delay jitter (half-width) | Mahony with the integral, change against the constant delay | seed range |",
+           "| ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f ms | %+.2f deg | %+.2f to %+.2f |" % (
+            r["jitter_ms"], r["delta_deg"], r["delta_min_deg"], r["delta_max_deg"]))
+    return "\n".join(out)
 
 
 def delay_static_control(delay_s=0.05):
@@ -756,3 +794,7 @@ def delay_markdown(rows):
            last["no_integral_max_deg"], rows[0]["no_integral_max_deg"], last["delay_ms"],
            last["integral_max_deg"], first["integral_max_deg"]), width=92))
     return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    main()

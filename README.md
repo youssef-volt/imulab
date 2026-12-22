@@ -301,7 +301,10 @@ the magnitude is nearly blind to it.
   (`jitter_frac`): paired against each seed's clean run, 20% of interval jitter costs Mahony
   1.04 deg of peak error and the complementary filter 0.47, monotone in the jitter and positive
   on every seed - the cheapest of the three timing faults, because a jittered clock is zero-mean
-  and a delay is a bias. What is still absent is a delay that varies from sample to sample.
+  and a delay is a bias. A delay that varies is in now (`accel_delay_jitter_s`, the section above): at a 20 ms mean, 20 ms of
+  jitter about it adds 0.19 deg to the 22.63 the mean costs, so the mean is nearly the whole of a
+  delay and the variation is the cheap part. What is still absent is jitter that is correlated with
+  the trajectory rather than drawn uniform.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
   section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
   from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
@@ -424,6 +427,33 @@ as the scale-factor result above, where the integral turned a 2% scale error int
 The control is the static platform: 2.70 deg at 0 ms and 2.70 deg at 50 ms, because a platform that
 is not moving has no phase to lag. So the column is measuring the delay and not the arithmetic.
 
+### A delay that wanders, which is the cheap part of a delay
+
+The Limits said what is still absent is a delay that varies from sample to sample.
+`accel_delay_jitter_s` makes it vary: the mean stays `accel_delay_s` and each sample's delay is a
+uniform draw about it, from its own stream so that no other table in this file moves. The comparison
+is paired against the same seed's constant-delay run, because the seed spread here is larger than the
+effect.
+
+<!-- delay_jitter:start -->
+| delay jitter (half-width) | Mahony with the integral, change against the constant delay | seed range |
+| ---: | ---: | ---: |
+| 0 ms | +0.00 deg | +0.00 to +0.00 |
+| 5 ms | +0.01 deg | -0.01 to +0.05 |
+| 10 ms | +0.05 deg | +0.01 to +0.12 |
+| 20 ms | +0.19 deg | +0.11 to +0.34 |
+<!-- delay_jitter:end -->
+
+At a 20 ms mean delay the constant delay costs Mahony with its integral 22.63 deg against 2.13 on a
+clean run, and a jitter of 20 ms about that same mean - the delay swinging from nothing to 40 ms,
+sample to sample - adds 0.19 deg, positive on all three seeds and monotone in the width. So the mean
+is nearly the whole of it. A delay is a bias: the filter integrates a correction that is always
+behind the truth, and that error accumulates rather than averaging. The part of a timing fault that
+is zero-mean averages out, and what is left of it is under a hundredth of what the mean costs.
+
+What a variable delay would still do is outside this model: the draw is uniform and independent of
+the trajectory, and a real bus's jitter is correlated with its load and with what else is on it.
+
 ## A scale factor error, which the integral makes worse
 
 The Limits say there is no scale factor on these sensors. It is the one imperfection that behaves
@@ -505,7 +535,7 @@ rather than averaging out.
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 95 checks
+python3 tests/test_imulab.py     # 99 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

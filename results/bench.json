@@ -398,6 +398,40 @@
       "seeds": 4
     }
   ],
+  "delay_jitter": [
+    {
+      "jitter_ms": 0.0,
+      "mean_delay_ms": 20.0,
+      "delta_deg": 0.0,
+      "delta_min_deg": 0.0,
+      "delta_max_deg": 0.0,
+      "seeds": 3
+    },
+    {
+      "jitter_ms": 5.0,
+      "mean_delay_ms": 20.0,
+      "delta_deg": 0.012210740447322621,
+      "delta_min_deg": -0.008405159586605038,
+      "delta_max_deg": 0.04794597100735132,
+      "seeds": 3
+    },
+    {
+      "jitter_ms": 10.0,
+      "mean_delay_ms": 20.0,
+      "delta_deg": 0.04839642878156525,
+      "delta_min_deg": 0.0074117880061663755,
+      "delta_max_deg": 0.11984806590418629,
+      "seeds": 3
+    },
+    {
+      "jitter_ms": 20.0,
+      "mean_delay_ms": 20.0,
+      "delta_deg": 0.19377614223963965,
+      "delta_min_deg": 0.11169527658393363,
+      "delta_max_deg": 0.3368250535503243,
+      "seeds": 3
+    }
+  ],
   "misalignment": [
     {
       "misalignment_deg": 0.0,

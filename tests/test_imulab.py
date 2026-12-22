@@ -278,6 +278,19 @@ check("the README quotes the jitter table",
       all(line in readme for line in bench.jitter_markdown(_jit).splitlines()
           if line.startswith("|")))
 
+# --- a delay that wanders, which is the cheap part of a delay ------------------------------
+_djit = bench.delay_jitter_sweep()
+check("a zero half-width leaves the constant-delay run exactly where it was",
+      _djit[0]["delta_deg"] == 0.0 and _djit[0]["delta_max_deg"] == 0.0, _djit[0])
+check("jitter about a mean delay is positive on every seed once it is wide enough",
+      all(r["delta_min_deg"] > 0.0 for r in _djit if r["jitter_ms"] >= 10.0),
+      [(r["jitter_ms"], r["delta_min_deg"]) for r in _djit])
+check("and it stays small against what the mean delay costs",
+      _djit[-1]["delta_deg"] < 0.5, _djit[-1])
+check("the README quotes the delay-jitter table",
+      all(line in readme for line in bench.delay_jitter_markdown(_djit).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 
