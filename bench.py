@@ -655,6 +655,61 @@ def misalignment_markdown(rows):
     return "\n".join(lines)
 
 
+#: mounting drift rates, deg/s: a block bolted to something that warms up and creeps
+DRIFTS = (0.0, 0.02, 0.05, 0.10, 0.20)
+
+
+def drift_case(drifts=DRIFTS, traj_name="tumble"):
+    """A mounting angle that creeps, which is what a warm-up does to a bolted block.
+
+    The Limits name this and leave it out: "a mounting that changes with temperature". A fixed
+    misalignment is a bias in the body frame and the section above prices it; a creeping one is a
+    ramp, and the question is whether the estimators can follow it. They can - all three trust the
+    accelerometer for tilt, so a mount that moves slowly enough looks like the truth moving - and the
+    cost is in the integral, which is the state that made Mahony the best of the three on a constant
+    bias.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for d in drifts:
+        s = sensors.sample(traj, hz=HZ, misalignment_drift_dps=(d, 0.0, 0.0))
+        comp = filters.summarise(filters.run(s, kind="complementary", tau_s=1.0))
+        noint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.0))
+        withint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))
+        rows.append({"drift_dps": d, "drift_over_run_deg": d * s["rows"][-1]["t"],
+                     "complementary_max_deg": comp["max_deg"],
+                     "no_integral_max_deg": noint["max_deg"],
+                     "integral_max_deg": withint["max_deg"]})
+    return rows
+
+
+def drift_markdown(rows):
+    import textwrap
+    lines = ["| mounting drift | over the run | complementary, peak | Mahony without the integral |"
+             " Mahony with it |",
+             "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.2f deg/s | %.1f deg | %.2f deg | %.2f deg | %.2f deg |" % (
+            r["drift_dps"], r["drift_over_run_deg"], r["complementary_max_deg"],
+            r["no_integral_max_deg"], r["integral_max_deg"]))
+    lines.append("")
+    first, last = rows[0], rows[-1]
+    lines.append(textwrap.fill(
+        "All three follow it, because all three take their tilt from the accelerometer and a mount "
+        "that moves slowly looks like the platform moving: from %.2f to %.2f deg for the "
+        "complementary filter over the range, against %.1f deg of drift by the last row. What it "
+        "costs is the integral's advantage - %.2f deg against the complementary filter's %.2f at no "
+        "drift is a factor of %.1f, and at %.2f deg/s it is %.2f against %.2f, a factor of %.1f. The "
+        "state that made Mahony the best of the three on a constant bias is the one a creeping mount "
+        "spends." % (
+            first["complementary_max_deg"], last["complementary_max_deg"],
+            last["drift_over_run_deg"], first["integral_max_deg"],
+            first["complementary_max_deg"], first["complementary_max_deg"] / first["integral_max_deg"],
+            last["drift_dps"], last["integral_max_deg"], last["complementary_max_deg"],
+            last["complementary_max_deg"] / last["integral_max_deg"]), width=92))
+    return "\n".join(lines)
+
+
 def misalignment_static(angles=(0.5, 1.0, 2.0, 3.0)):
     """The closed form, on sensors with nothing else wrong with them.
 
@@ -738,6 +793,9 @@ def main():
     data["misalignment_static"] = mis_static
     replace_block(README, "misalignment", misalignment_markdown(mis))
     replace_block(README, "misalignment_static", misalignment_static_markdown(mis_static))
+    drift = drift_case()
+    data["mount_drift"] = drift
+    replace_block(README, "mount_drift", drift_markdown(drift))
     # written at the end, so every section the README quotes is in the file rather than only the
     # first three: the bias estimate, the hard-iron sweep and the linear-acceleration case were
     # computed after the write and left out of it
@@ -754,7 +812,8 @@ def main():
         "<h2>Calibrating the magnetometer</h2>" + _table(sensors.soft_iron_markdown(soft)) +
         _table(sensors.soft_iron_rotation_markdown(soft_rot)) +
         "<h3>The closed form, with nothing else wrong with the sensors</h3>"
-        + _table(misalignment_static_markdown(mis_static)))
+        + _table(misalignment_static_markdown(mis_static)) +
+        "<h2>A mounting angle that creeps</h2>" + _table(drift_markdown(drift)))
     for r in errors:
         print("%-8s %-28s rms %6.2f  max %6.2f" % (
             r["trajectory"], r["estimator"], r["rms_deg"], r["max_deg"]))

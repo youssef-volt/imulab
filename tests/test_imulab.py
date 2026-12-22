@@ -335,6 +335,26 @@ check("the README quotes both calibration tables",
           (sensors.soft_iron_markdown(_soft) + "\n" + sensors.soft_iron_rotation_markdown(_rot)).splitlines()
           if line.startswith("|")))
 
+# --- a mounting angle that creeps -----------------------------------------------------------
+_drift = bench.drift_case()
+check("zero drift is the mount matrix computed once, so the clean run is untouched",
+      abs(_drift[0]["complementary_max_deg"] - 6.12) < 0.05, _drift[0]["complementary_max_deg"])
+check("a slow creep is followed: under a degree of drift costs nothing",
+      _drift[1]["complementary_max_deg"] < _drift[0]["complementary_max_deg"] + 0.2,
+      (_drift[0]["complementary_max_deg"], _drift[1]["complementary_max_deg"]))
+check("and a fast one is not: the error grows with the drift, monotone from 0.05 deg/s",
+      all(b["complementary_max_deg"] > a["complementary_max_deg"]
+          for a, b in zip(_drift[2:], _drift[3:])),
+      [round(r["complementary_max_deg"], 2) for r in _drift])
+_first, _last = _drift[0], _drift[-1]
+check("the integral's advantage over the complementary filter falls from 2.9x to 1.2x",
+      abs(_first["complementary_max_deg"] / _first["integral_max_deg"] - 2.87) < 0.05
+      and abs(_last["complementary_max_deg"] / _last["integral_max_deg"] - 1.24) < 0.05,
+      (round(_first["complementary_max_deg"] / _first["integral_max_deg"], 2),
+       round(_last["complementary_max_deg"] / _last["integral_max_deg"], 2)))
+check("the README quotes the drift table, row for row",
+      bench.drift_markdown(_drift).split("\n\n")[0] in readme)
+
 check("the README states the number of checks this file actually runs",
 
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)

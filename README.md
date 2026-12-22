@@ -330,7 +330,10 @@ data rather than from a known field, so a scale error common to all three axes i
   the section below): the matrix splits into a rotation and a stretch, and at a 5 degree axis skew it
   costs Mahony's integral 29.68 degrees against the 34.88 the rotation half costs on its own, so the
   two do not add and the phrase "non-orthogonal" is not a size. What that model still does not have is
-  a separate matrix per sensor, or a mounting that changes with temperature.
+  a separate matrix per sensor. A mounting that changes with temperature is in now (`misalignment_drift_dps`,
+  the section below): at 0.02 deg/s it costs nothing - every estimator follows a slow mount, because
+  all three take their tilt from the accelerometer - and at 0.2 deg/s it takes Mahony's advantage over
+  the complementary filter from a factor of 2.9 to 1.2, so the same bias state is spent again.
   A scale factor error is priced in the section below: it is invisible on a
   platform that is not turning, costs the complementary filter and the integral-free Mahony the same
   11.8 deg on the tumble at 2%, and costs the integral 30.97 deg - the estimator that beats the others
@@ -623,10 +626,49 @@ rotation and the stretch reported separately because they do not add. What is st
 per-sensor matrix - this one matrix is shared by every gyro - and a calibration that drifts with
 temperature.
 
+## A mounting angle that creeps, which is a warm-up and not a bias
+
+The Limits name this and leave it out: a mounting that changes with temperature. The section above
+prices a fixed misalignment, which is a bias in the body frame - it is there when the platform is
+still, and the estimators that beat a constant bias are the ones it ruins. A creeping mount is not
+that. It is a ramp, and a ramp is a different question: can the estimator follow it, or does it end up
+behind it?
+
+`sensors.sample(..., misalignment_drift_dps=(rate, 0, 0))` turns the mounting angle into
+`base + rate * t`, so the block is bolted to something that warms up and creeps. Zero is the mount
+matrix computed once, which is every other table in this file.
+
+<!-- mount_drift:start -->
+| mounting drift | over the run | complementary, peak | Mahony without the integral | Mahony with it |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.00 deg/s | 0.0 deg | 6.12 deg | 6.10 deg | 2.13 deg |
+| 0.02 deg/s | 0.8 deg | 6.08 deg | 6.09 deg | 2.09 deg |
+| 0.05 deg/s | 2.0 deg | 6.22 deg | 6.29 deg | 2.39 deg |
+| 0.10 deg/s | 4.0 deg | 7.34 deg | 7.48 deg | 4.24 deg |
+| 0.20 deg/s | 8.0 deg | 10.24 deg | 10.48 deg | 8.27 deg |
+
+All three follow it, because all three take their tilt from the accelerometer and a mount
+that moves slowly looks like the platform moving: from 6.12 to 10.24 deg for the
+complementary filter over the range, against 8.0 deg of drift by the last row. What it costs
+is the integral's advantage - 2.13 deg against the complementary filter's 6.12 at no drift
+is a factor of 2.9, and at 0.20 deg/s it is 8.27 against 10.24, a factor of 1.2. The state
+that made Mahony the best of the three on a constant bias is the one a creeping mount
+spends.
+<!-- mount_drift:end -->
+
+At 0.02 deg/s - under a degree over the run - the numbers are where they were with no drift at all,
+so below about 0.05 deg/s a creeping mount is not a term in this budget. What the last column costs is
+the integral's advantage, and that is the paragraph above's number: a factor of 2.9 at no drift against
+the complementary filter, 1.2 at 0.2 deg/s.
+
+The one thing this cannot say is where the creep comes from: the rate is a parameter here, not a
+material. A block on an aluminium bracket in a cell that warms by 20 C over a minute is a number
+somebody would have to measure, and nothing in this repository measures anything.
+
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 111 checks
+python3 tests/test_imulab.py     # 116 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

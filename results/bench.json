@@ -523,5 +523,42 @@
       "converged_deg": 2.999999999999602,
       "difference_deg": -3.979039320256561e-13
     }
+  ],
+  "mount_drift": [
+    {
+      "drift_dps": 0.0,
+      "drift_over_run_deg": 0.0,
+      "complementary_max_deg": 6.118981410410355,
+      "no_integral_max_deg": 6.095540889023278,
+      "integral_max_deg": 2.132200404405826
+    },
+    {
+      "drift_dps": 0.02,
+      "drift_over_run_deg": 0.8,
+      "complementary_max_deg": 6.084258150874233,
+      "no_integral_max_deg": 6.0947793410811055,
+      "integral_max_deg": 2.091198649848685
+    },
+    {
+      "drift_dps": 0.05,
+      "drift_over_run_deg": 2.0,
+      "complementary_max_deg": 6.221494049104394,
+      "no_integral_max_deg": 6.28610529831985,
+      "integral_max_deg": 2.38883211923065
+    },
+    {
+      "drift_dps": 0.1,
+      "drift_over_run_deg": 4.0,
+      "complementary_max_deg": 7.341865582830636,
+      "no_integral_max_deg": 7.477146307150333,
+      "integral_max_deg": 4.242153879579274
+    },
+    {
+      "drift_dps": 0.2,
+      "drift_over_run_deg": 8.0,
+      "complementary_max_deg": 10.244637283958534,
+      "no_integral_max_deg": 10.478287861274092,
+      "integral_max_deg": 8.267179689146735
+    }
   ]
 }

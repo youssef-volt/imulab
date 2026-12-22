@@ -78,7 +78,8 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
            accel_noise_mg=3.0, seed=1, mag_noise_ut=0.5, hard_iron_ut=(0.0, 0.0, 0.0),
            gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0,
            misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0, drop_prob=0.0,
-           jitter_frac=0.0, accel_delay_jitter_s=0.0, gyro_calibration=None):
+           jitter_frac=0.0, accel_delay_jitter_s=0.0, gyro_calibration=None,
+           misalignment_drift_dps=(0.0, 0.0, 0.0)):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -108,7 +109,12 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
     # Zero is the identity and then nothing is multiplied, so the draws and the numbers every other
     # table here was built from are untouched.
     mount = misalignment_matrix(misalignment_deg)
-    square = any(abs(a) > 0.0 for a in misalignment_deg)
+    # a mounting angle that is not constant: the block is bolted to something that warms up and
+    # creeps, so the angle it sits at is ``base + drift * t``. Zero drift leaves the mount matrix
+    # computed once above, so every other table here is untouched, draws included.
+    drift = tuple(misalignment_drift_dps)
+    drifting = any(abs(a) > 0.0 for a in drift)
+    square = any(abs(a) > 0.0 for a in misalignment_deg) or drifting
     rows = []
     t = 0.0
     for k in range(n):
@@ -124,6 +130,8 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
             t = k * dt
         q = traj["attitude"](t)
         w = traj["omega"](t)
+        if drifting:
+            mount = misalignment_matrix(tuple(misalignment_deg[i] + drift[i] * t for i in range(3)))
         if walk_sigma > 0.0:
             bias = [b + walk_sigma * rng.gauss(0.0, 1.0) for b in bias]
             bias_trace.append(tuple(bias))
