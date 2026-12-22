@@ -179,3 +179,158 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
     if bias_trace:
         out["bias_trace_rad"] = bias_trace
     return out
+
+
+#: soft-iron distortions the calibration is tested against: a symmetric gain matrix, unitless. A real
+#: one comes from what is bolted near the magnetometer, and it is not a number a datasheet gives.
+SOFT_IRON_CASES = (
+    ("none", (1.0, 1.0, 1.0)),
+    ("5% on one axis", (1.05, 1.0, 1.0)),
+    ("5% the other way", (1.05, 0.95, 1.0)),
+    ("10% and a skew", (1.10, 0.95, 1.0)),
+)
+
+
+def calibrate_ellipsoid(samples):
+    """Fit the ellipsoid a magnetometer traces and return the transform that makes it a sphere.
+
+    A magnetometer in a rotating field traces a sphere; a hard-iron offset moves the sphere and a
+    soft-iron gain makes it an ellipsoid. Both are the same object: the quadric
+    ``m' M m + 2 v' m = 1``, which is linear in its nine coefficients and therefore a least-squares
+    fit rather than a search. The centre is ``-M^-1 v``, and the correction that turns the ellipsoid
+    back into a unit sphere is ``sqrt(k) M^(1/2)`` about that centre.
+
+    Returns ``(offset, matrix)``: subtract the offset, multiply by the matrix, and the field has unit
+    magnitude in every direction - which is all a filter needs, since it only uses the direction.
+    """
+    import numpy as np
+    m = np.asarray(samples, dtype=float)
+    if m.shape[0] < 9:
+        raise ValueError("an ellipsoid fit needs at least nine samples")
+    x, y, z = m[:, 0], m[:, 1], m[:, 2]
+    design = np.stack([x * x, y * y, z * z, 2.0 * x * y, 2.0 * x * z, 2.0 * y * z,
+                       2.0 * x, 2.0 * y, 2.0 * z], axis=1)
+    coef, *_ = np.linalg.lstsq(design, np.ones(len(m)), rcond=None)
+    mtx = np.array([[coef[0], coef[3], coef[4]],
+                    [coef[3], coef[1], coef[5]],
+                    [coef[4], coef[5], coef[2]]])
+    vec = np.array(coef[6:9])
+    offset = -np.linalg.solve(mtx, vec)
+    k = 1.0 + float(offset @ mtx @ offset)
+    vals, vecs = np.linalg.eigh(mtx)
+    if np.any(vals <= 0.0):
+        raise ValueError("the fit is not an ellipsoid")
+    root = vecs @ np.diag(np.sqrt(vals)) @ vecs.T
+    return offset, math.sqrt(k) * root
+
+
+def soft_iron_rows(cases=SOFT_IRON_CASES, hard_iron_ut=(10.0, -4.0, 6.0), mag_noise_ut=0.5,
+                   seed=3, duration_s=20.0, hz=200.0):
+    """How far the field's direction is off, before and after an ellipsoid calibration.
+
+    The Limits say the magnetometer section does not calibrate the hard-iron offset, does not model
+    soft iron, and is handed its reference rather than estimating it. This fits both from the data:
+    the platform tumbles, the samples trace an ellipsoid, and the fit turns it back into a sphere.
+    What is measured is the angle between the direction the magnetometer reports and the direction
+    the field actually had in the body frame, which is the quantity a heading estimate uses.
+    """
+    import numpy as np
+    traj = motion.tumble(duration_s=duration_s)
+    rows = []
+    for name, gain in cases:
+        g = np.diag(np.asarray(gain, dtype=float))
+        raw, truth = [], []
+        for row in sample(traj, hz=hz, mag_noise_ut=mag_noise_ut, hard_iron_ut=(0.0, 0.0, 0.0),
+                          seed=seed)["rows"]:
+            q = row["q"]
+            true_body = np.asarray(motion.field_body(q), dtype=float)
+            measured = g @ true_body + np.asarray(hard_iron_ut, dtype=float)
+            raw.append(measured)
+            truth.append(true_body)
+        raw = np.asarray(raw)
+        truth = np.asarray(truth)
+        offset, mtx = calibrate_ellipsoid(raw)
+        fixed = (raw - offset) @ mtx.T
+
+        def angle_deg(a, b):
+            a = a / np.linalg.norm(a, axis=1)[:, None]
+            b = b / np.linalg.norm(b, axis=1)[:, None]
+            return np.degrees(np.arccos(np.clip((a * b).sum(axis=1), -1.0, 1.0)))
+
+        before = angle_deg(raw, truth)
+        after = angle_deg(fixed, truth)
+        rows.append({"case": name, "gain": tuple(float(v) for v in gain),
+                     "median_before_deg": float(np.median(before)),
+                     "max_before_deg": float(before.max()),
+                     "median_after_deg": float(np.median(after)),
+                     "max_after_deg": float(after.max()),
+                     "offset_ut": tuple(float(v) for v in offset),
+                     "soft_iron_estimate": tuple(float(v) for v in np.diag(mtx))})
+    return rows
+
+
+def soft_iron_markdown(rows) -> str:
+    out = ["| distortion | median direction error, raw | worst | after the fit | worst |",
+           "| --- | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %s | %.1f deg | %.1f deg | %.2f deg | %.2f deg |" % (
+            r["case"], r["median_before_deg"], r["max_before_deg"],
+            r["median_after_deg"], r["max_after_deg"]))
+    return "\n".join(out)
+
+
+#: the rotations a calibration is taken over. A tumble covers the sphere; a yaw-only twist traces a
+#: flat circle, which is what a hand-held calibration on a desk actually is.
+ROTATION_CASES = (
+    ("a tumble", lambda: motion.tumble(amplitude_rad=0.4, duration_s=20.0)),
+    ("a small tumble, 0.05 rad", lambda: motion.tumble(amplitude_rad=0.05, duration_s=20.0)),
+    ("yaw only, the desk test", lambda: motion.yaw_sweep()),
+)
+
+
+def soft_iron_rotation_rows(cases=ROTATION_CASES, hard_iron_ut=(10.0, -4.0, 6.0),
+                            gain=(1.10, 0.95, 1.0), mag_noise_ut=0.5, seed=3, hz=200.0):
+    """What the rotation the calibration was taken over decides, which is the whole of it.
+
+    The ellipsoid has nine coefficients and a rotation decides which of them the data can see. A yaw
+    traces a circle: the samples constrain a circle's centre and radius and say nothing about the
+    third direction, so the fit is free to put an ellipsoid through them that is wrong everywhere
+    else - and the correction built on it is worse than the raw field it was meant to fix.
+    """
+    import numpy as np
+    rows = []
+    for name, build in cases:
+        traj = build()
+        g = np.diag(np.asarray(gain, dtype=float))
+        raw, truth = [], []
+        for row in sample(traj, hz=hz, mag_noise_ut=mag_noise_ut, hard_iron_ut=(0.0, 0.0, 0.0),
+                          seed=seed)["rows"]:
+            true_body = np.asarray(motion.field_body(row["q"]), dtype=float)
+            raw.append(g @ true_body + np.asarray(hard_iron_ut, dtype=float))
+            truth.append(true_body)
+        raw = np.asarray(raw)
+        truth = np.asarray(truth)
+        offset, mtx = calibrate_ellipsoid(raw)
+        fixed = (raw - offset) @ mtx.T
+
+        def angle_deg(a, b):
+            a = a / np.linalg.norm(a, axis=1)[:, None]
+            b = b / np.linalg.norm(b, axis=1)[:, None]
+            return np.degrees(np.arccos(np.clip((a * b).sum(axis=1), -1.0, 1.0)))
+
+        before = angle_deg(raw, truth)
+        after = angle_deg(fixed, truth)
+        rows.append({"rotation": name,
+                     "median_before_deg": float(np.median(before)),
+                     "median_after_deg": float(np.median(after)),
+                     "offset_error_ut": float(np.linalg.norm(offset - np.asarray(hard_iron_ut)))})
+    return rows
+
+
+def soft_iron_rotation_markdown(rows) -> str:
+    out = ["| rotation the calibration saw | median error, raw | after the fit | hard-iron offset it found |",
+           "| --- | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %s | %.1f deg | %.2f deg | %.1f uT off |" % (
+            r["rotation"], r["median_before_deg"], r["median_after_deg"], r["offset_error_ut"]))
+    return "\n".join(out)

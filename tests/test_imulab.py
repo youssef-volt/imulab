@@ -316,7 +316,27 @@ check("the README quotes the skew table",
       all(line in readme for line in bench.skew_markdown(_sk).splitlines()
           if line.startswith("|")))
 
+_soft = sensors.soft_iron_rows()
+_rot = sensors.soft_iron_rotation_rows()
+check("an ellipsoid fit recovers a hard-iron offset to a hundredth of a microtesla",
+      all(r["offset_ut"][0] > 9.9 and abs(r["offset_ut"][1] + 4.0) < 0.1 for r in _soft),
+      [r["offset_ut"] for r in _soft])
+check("and takes a nine degree direction error to nothing on a tumble",
+      _soft[-1]["median_before_deg"] > 9.0 and _soft[-1]["median_after_deg"] < 0.05,
+      (_soft[-1]["median_before_deg"], _soft[-1]["median_after_deg"]))
+check("but a yaw-only rotation leaves the offset twelve microtesla out, and the fix is worse than none",
+      _rot[-1]["offset_error_ut"] > 10.0
+      and _rot[-1]["median_after_deg"] > _rot[-1]["median_before_deg"],
+      (_rot[-1]["offset_error_ut"], _rot[-1]["median_before_deg"], _rot[-1]["median_after_deg"]))
+check("a small tumble is still enough: the fit needs the three directions, not a large angle",
+      _rot[1]["median_after_deg"] < 0.05, _rot[1])
+check("the README quotes both calibration tables",
+      all(line in readme for line in
+          (sensors.soft_iron_markdown(_soft) + "\n" + sensors.soft_iron_rotation_markdown(_rot)).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file actually runs",
+
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 
 print("all %d checks passed" % ran[0])

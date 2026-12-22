@@ -728,6 +728,10 @@ def main():
     skew = skew_case()
     data["skew"] = skew
     replace_block(README, "skew", skew_markdown(skew))
+    soft = sensors.soft_iron_rows()
+    soft_rot = sensors.soft_iron_rotation_rows()
+    replace_block(README, "soft_iron", sensors.soft_iron_markdown(soft))
+    replace_block(README, "soft_iron_rotation", sensors.soft_iron_rotation_markdown(soft_rot))
     mis = misalignment_case()
     mis_static = misalignment_static()
     data["misalignment"] = mis
@@ -747,6 +751,8 @@ def main():
         "<h2>Sensor noise</h2>" + _table(md_noise(noise)) +
         "<h2>Gyro bias</h2>" + _table(md_bias(bias)) +
         "<h2>A mounting error</h2>" + _table(misalignment_markdown(mis)) +
+        "<h2>Calibrating the magnetometer</h2>" + _table(sensors.soft_iron_markdown(soft)) +
+        _table(sensors.soft_iron_rotation_markdown(soft_rot)) +
         "<h3>The closed form, with nothing else wrong with the sensors</h3>"
         + _table(misalignment_static_markdown(mis_static)))
     for r in errors:

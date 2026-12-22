@@ -275,6 +275,52 @@ That is the measured version of what the Limits already said: the fix is not a g
 but a third source to fuse, because the error here is in the *direction* of the specific force and
 the magnitude is nearly blind to it.
 
+## Calibrating the magnetometer, and the rotation the calibration needs
+
+The Limits say nothing here calibrates the hard-iron offset, models soft iron, or estimates the
+reference rather than being handed it. The first two are one object: a magnetometer turning in a
+constant field traces a sphere, a hard-iron offset moves the sphere, and a soft-iron gain makes it an
+ellipsoid. `calibrate_ellipsoid` fits the quadric `m' M m + 2 v' m = 1` - nine coefficients, linear in
+them, so a least-squares fit rather than a search - and returns the centre and the transform that
+turns the ellipsoid back into a unit sphere.
+
+<!-- soft_iron:start -->
+| distortion | median direction error, raw | worst | after the fit | worst |
+| --- | ---: | ---: | ---: | ---: |
+| none | 7.9 deg | 11.5 deg | 0.00 deg | 0.00 deg |
+| 5% on one axis | 8.5 deg | 11.8 deg | 0.00 deg | 0.00 deg |
+| 5% the other way | 8.7 deg | 12.2 deg | 0.00 deg | 0.00 deg |
+| 10% and a skew | 9.3 deg | 12.7 deg | 0.00 deg | 0.00 deg |
+<!-- soft_iron:end -->
+
+The raw column is the error the magnetometer section already prices in words: a hard-iron offset of
+10, -4 and 6 uT on a 48 uT field is 7.9 degrees of direction error on its own, and the soft-iron cases
+add up to a degree and a half on top. After the fit every one of them is zero to two decimals - the
+fit recovers the offset to a hundredth of a microtesla, because the distortion is exactly the shape
+the model assumes and the noise averages over four thousand samples.
+
+That is the easy half, and it is the half a bench test shows. What decides a calibration in practice
+is the rotation it was taken over, because nine coefficients need the samples to see all three
+directions:
+
+<!-- soft_iron_rotation:start -->
+| rotation the calibration saw | median error, raw | after the fit | hard-iron offset it found |
+| --- | ---: | ---: | ---: |
+| a tumble | 9.3 deg | 0.00 deg | 0.0 uT off |
+| a small tumble, 0.05 rad | 8.8 deg | 0.00 deg | 0.0 uT off |
+| yaw only, the desk test | 12.4 deg | 20.76 deg | 12.4 uT off |
+<!-- soft_iron_rotation:end -->
+
+A yaw-only twist - the thing a calibration is usually done with, on a desk - traces a flat circle. The
+fit is free to put any ellipsoid through it, it lands 12.4 uT off the true offset, and the correction
+built on that is worse than the raw field it was meant to fix: 20.8 degrees against 12.4. So the
+honest statement of what this section adds is that the calibration works and that the rotation, not
+the fit, is what it depends on; a small tumble is enough (0.05 rad still recovers the offset), and a
+flat one is worse than doing nothing.
+
+What is still absent is the reference: the fit needs the field's magnitude, and this takes it from the
+data rather than from a known field, so a scale error common to all three axes is not observable.
+
 ## Limits
 
 - **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no vibration and
@@ -311,9 +357,14 @@ the magnitude is nearly blind to it.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
   section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
   from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
-  `atan(h / H_h)` for an uncalibrated hard-iron offset `h` - 23.9 degrees at 10 uT. Nothing here
-  calibrates that offset, models soft iron, tilt-dependent errors, or a field that is not the
-  reference it is given, and the reference is handed to the filter rather than estimated.
+  `atan(h / H_h)` for an uncalibrated hard-iron offset `h` - 23.9 degrees at 10 uT. The hard-iron offset and the soft iron are both calibrated now
+  (`calibrate_ellipsoid`, the section above): an ellipsoid fit turns the distorted field back into a
+  sphere, which takes a 9.3 degree direction error to nothing on a tumble - and to 20.8 degrees, worse
+  than the raw field, on a yaw-only twist, because nine coefficients need the samples to see all three
+  directions. So what a calibration is worth is the rotation it was taken over and not the fit. What
+  is still absent is tilt-dependent error, a field that is not the reference it is given, and the
+  reference itself: the magnitude comes from the data, so a scale error common to all three axes is
+  not observable.
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
   in the same channel, and nothing here distinguishes the two. The section above prices it: the filter
   believes `atan(a_h / g)` of tilt, 5.8 degrees at 1 m/s^2 and 27 at 5, and because it is a bias rather
@@ -575,7 +626,7 @@ temperature.
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 106 checks
+python3 tests/test_imulab.py     # 111 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a
