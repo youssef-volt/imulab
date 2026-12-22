@@ -313,14 +313,12 @@ def jitter_sweep(jitters=(0.0, 0.02, 0.05, 0.10, 0.20), seeds=(0, 1, 2, 3)) -> l
 
 
 def jitter_markdown(rows) -> str:
-    out = ["<!-- jitter:start -->",
-           "| interval jitter | complementary, change | Mahony, change | Mahony change, seed range |",
+    out = ["| interval jitter | complementary, change | Mahony, change | Mahony change, seed range |",
            "| ---: | ---: | ---: | ---: |"]
     for r in rows:
         out.append("| %.0f%% | %+.2f deg | %+.2f deg | %+.2f to %+.2f deg |" % (
             100.0 * r["jitter_frac"], r["complementary_delta_deg"], r["mahony_delta_deg"],
             r["mahony_delta_min_deg"], r["mahony_delta_max_deg"]))
-    out.append("<!-- jitter:end -->")
     return "\n".join(out)
 
 

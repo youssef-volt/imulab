@@ -362,7 +362,6 @@ python3 -c "from bench import jitter_sweep, jitter_markdown; print(jitter_markdo
 ```
 ```
 <!-- jitter:start -->
-<!-- jitter:start -->
 | interval jitter | complementary, change | Mahony, change | Mahony change, seed range |
 | ---: | ---: | ---: | ---: |
 | 0% | +0.00 deg | +0.00 deg | +0.00 to +0.00 deg |
@@ -370,7 +369,6 @@ python3 -c "from bench import jitter_sweep, jitter_markdown; print(jitter_markdo
 | 5% | +0.11 deg | +0.18 deg | +0.02 to +0.32 deg |
 | 10% | +0.23 deg | +0.41 deg | +0.05 to +0.65 deg |
 | 20% | +0.47 deg | +1.04 deg | +0.10 to +1.54 deg |
-<!-- jitter:end -->
 <!-- jitter:end -->
 ```
 
