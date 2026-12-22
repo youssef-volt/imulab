@@ -280,8 +280,11 @@ the magnitude is nearly blind to it.
 - **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no vibration and
   no temperature. A mounting misalignment is priced in the section below: three angles rotate the
   whole block, every sensor shares the matrix, and on a level platform the error it settles at is the
-  mounting angle itself, to six decimals. What that model does not have is a separate matrix per
-  sensor, a non-orthogonal (scale-and-skew) calibration, or a mounting that changes with temperature.
+  mounting angle itself, to six decimals. A non-orthogonal calibration is in now (`gyro_calibration`,
+  the section below): the matrix splits into a rotation and a stretch, and at a 5 degree axis skew it
+  costs Mahony's integral 29.68 degrees against the 34.88 the rotation half costs on its own, so the
+  two do not add and the phrase "non-orthogonal" is not a size. What that model still does not have is
+  a separate matrix per sensor, or a mounting that changes with temperature.
   A scale factor error is priced in the section below: it is invisible on a
   platform that is not turning, costs the complementary filter and the integral-free Mahony the same
   11.8 deg on the tumble at 2%, and costs the integral 30.97 deg - the estimator that beats the others
@@ -532,10 +535,47 @@ bench test that only tumbles the rig passes a block that is bolted on crooked, a
 above is the one that catches it - which is also the reason a mounting error is worth calibrating
 rather than averaging out.
 
+## A non-orthogonal calibration, which is two faults in one matrix
+
+The Limits say the model has no "non-orthogonal (scale-and-skew) calibration". A real triaxial gyro's
+axes are not square to each other and do not have the same sensitivity, so the matrix that undoes it is
+upper triangular - per-axis scale on the diagonal, the tangents of the three axis angles above it -
+and that is not a rotation and not one number. Any invertible matrix splits into a rotation and a
+symmetric stretch, so the question is which half costs, and the answer is not the one the phrase
+"non-orthogonal" suggests.
+
+<!-- skew:start -->
+| gyro axis skew | rotation the matrix contains | stretch it leaves | complementary, max tilt error | Mahony without the integral | Mahony with it | the same rotation on its own, with the integral |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.0 deg | 0.00 deg | 0.00% | 6.12 deg | 6.10 deg | 2.13 deg | 2.13 deg |
+| 1.0 deg | 0.86 deg | 1.76% | 6.13 deg | 6.11 deg | 6.44 deg | 7.06 deg |
+| 2.0 deg | 1.72 deg | 3.53% | 6.15 deg | 6.13 deg | 12.25 deg | 13.71 deg |
+| 5.0 deg | 4.27 deg | 9.00% | 6.21 deg | 6.19 deg | 29.68 deg | 34.88 deg |
+<!-- skew:end -->
+
+The last column is the control: the rotation the matrix contains, applied on its own. It is there
+because the two halves do not add up. At a 5 degree axis skew the matrix carries a 4.27 degree rotation
+and a 9% stretch, and the full matrix costs Mahony's integral 29.68 degrees while the rotation alone
+costs 34.88 - the stretch partly cancels the rotation, so "9% non-orthogonality" is not a size that
+predicts an error and the two faults have to be measured together.
+
+What does hold is which filter cares. The non-integrating filters are nearly blind to it: 6.12 to 6.21
+degrees across a 5 degree skew, nine hundredths of a degree, because the complementary filter and the
+integral-free Mahony both take their attitude from gravity and a wrong rate only tilts the transient.
+Mahony's integral is the one that is ruined, and non-monotonically in the stretch: 2.13 degrees clean,
+6.44 at one degree of skew, 12.25 at two, 29.68 at five. That is the same shape the scale-factor
+section found, and for the same reason - the integral is learning a bias from a correction that the
+wrong rate keeps re-injecting, and the wrongness grows with how fast the platform turns.
+
+So the Limits entry now says what is priced: a full 3x3 calibration, split and measured, with the
+rotation and the stretch reported separately because they do not add. What is still absent is a
+per-sensor matrix - this one matrix is shared by every gyro - and a calibration that drifts with
+temperature.
+
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 99 checks
+python3 tests/test_imulab.py     # 106 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

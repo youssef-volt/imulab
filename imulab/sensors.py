@@ -33,6 +33,43 @@ def misalignment_matrix(angles_deg=(0.0, 0.0, 0.0)):
     )
 
 
+def calibration_matrix(scale_pct: float = 0.0, skew_deg=(0.0, 0.0, 0.0)):
+    """A gyro's 3x3 calibration: per-axis scale on the diagonal, cross-axis terms above it.
+
+    A real triaxial gyro's axes are not orthogonal and do not have the same sensitivity, so the
+    calibration that undoes it is a full upper-triangular matrix rather than one number. The diagonal
+    is the per-axis scale, ``1 + scale_pct``, and the three entries above it are the tangents of the
+    angles between the axes - which is what makes the matrix non-orthogonal rather than a rotation.
+    """
+    s = 1.0 + scale_pct
+    a, b, c = (math.tan(math.radians(x)) for x in skew_deg)
+    return ((s, a, b), (0.0, s, c), (0.0, 0.0, s))
+
+
+def polar_parts(matrix):
+    """Split a calibration into the rotation it contains and the stretch that is left.
+
+    Any invertible matrix is ``R S`` with ``R`` a rotation and ``S`` symmetric positive-definite.
+    The rotation is a mounting error: it turns the whole measurement and the attitude estimate with
+    it, which the misalignment section already prices as costing nothing once the frame is chosen.
+    The stretch is the part no rotation can absorb, and it is the part that costs.
+    """
+    import numpy as np
+    m = np.array(matrix, dtype=float)
+    u, sv, vt = np.linalg.svd(m)
+    r = u @ vt
+    if np.linalg.det(r) < 0.0:
+        u[:, -1] *= -1.0
+        r = u @ vt
+    stretch = r.T @ m
+    angle = math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(r) - 1.0) / 2.0))))
+    return {"rotation": tuple(tuple(float(x) for x in row) for row in r),
+            "rotation_deg": angle,
+            "stretch": tuple(tuple(float(x) for x in row) for row in stretch),
+            "stretch_eigs": tuple(float(x) for x in np.linalg.eigvalsh(stretch)),
+            "stretch_pct": tuple(float(100.0 * (x - 1.0)) for x in np.linalg.eigvalsh(stretch))}
+
+
 def _apply(m, v):
     return tuple(m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2] for i in range(3))
 
@@ -41,7 +78,7 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
            accel_noise_mg=3.0, seed=1, mag_noise_ut=0.5, hard_iron_ut=(0.0, 0.0, 0.0),
            gyro_bias_walk_dps_sqrt_s=0.0, gyro_scale_error_pct=0.0,
            misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0, drop_prob=0.0,
-           jitter_frac=0.0, accel_delay_jitter_s=0.0):
+           jitter_frac=0.0, accel_delay_jitter_s=0.0, gyro_calibration=None):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -93,7 +130,12 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
         # a scale factor error multiplies the rate, so it is invisible when the platform is still and
         # proportional to how fast it turns - the opposite of a bias, and the reason an integral
         # term cannot learn it away. Off at zero, and then the draws are exactly as they were.
-        gyro = tuple(w[i] * (1.0 + gyro_scale_error_pct) + bias[i] + rng.gauss(0.0, gyro_sigma)
+        rate = w
+        if gyro_calibration is not None:
+            # a non-orthogonal calibration: the axes are not square to each other and do not have the
+            # same sensitivity, so each reported rate is a mix of the three true ones
+            rate = _apply(gyro_calibration, w)
+        gyro = tuple(rate[i] * (1.0 + gyro_scale_error_pct) + bias[i] + rng.gauss(0.0, gyro_sigma)
                      for i in range(3))
         # a transport delay on the accelerometer alone: the gyro reports the rate now and the
         # accelerometer reports the gravity it saw ``accel_delay_s`` ago, which is what a filter

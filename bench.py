@@ -500,6 +500,73 @@ def scale_case(scales=SCALES, traj_name="tumble"):
     return rows
 
 
+SKEWS = (0.0, 1.0, 2.0, 5.0)
+
+
+def skew_case(skews_deg=SKEWS, traj_name="tumble"):
+    """A non-orthogonal calibration, and how much of it is a rotation the frame can absorb.
+
+    The Limits say the model has no non-orthogonal scale-and-skew calibration. A real triaxial gyro's
+    axes are not square to each other, so the matrix that undoes it is not a rotation and not one
+    number: it is upper triangular, with the per-axis scale on the diagonal and the tangents of the
+    axis angles above it. Any invertible matrix splits into a rotation and a symmetric stretch, the
+    rotation is a mounting error, and the stretch is what no frame choice removes - so this reports
+    both, and the error each calibration leaves behind.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for sk in skews_deg:
+        m = sensors.calibration_matrix(skew_deg=(sk, sk, sk))
+        parts = sensors.polar_parts(m)
+        s = sensors.sample(traj, hz=HZ, gyro_calibration=m)
+        comp = filters.summarise(filters.run(s, kind="complementary", tau_s=1.0))
+        noint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.0))
+        withint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))
+        # the control: the rotation the matrix contains, applied on its own. The difference between
+        # the two is the stretch, and the two do not add, which is why this is a column.
+        s_rot = sensors.sample(traj, hz=HZ, gyro_calibration=parts["rotation"])
+        rot_int = filters.summarise(filters.run(s_rot, kind="mahony", kp=2.0, ki=0.5))["max_deg"]
+        rows.append({"skew_deg": sk,
+                     "rotation_deg": parts["rotation_deg"],
+                     "stretch_pct": max(abs(x) for x in parts["stretch_pct"]),
+                     "complementary_max_deg": comp["max_deg"],
+                     "no_integral_max_deg": noint["max_deg"],
+                     "integral_max_deg": withint["max_deg"],
+                     "rotation_only_integral_deg": rot_int})
+    return rows
+
+
+def skew_rotation_control(skew_deg=1.0, traj_name="tumble"):
+    """The rotation inside a skew matrix, applied on its own: the control the skew rows need.
+
+    A calibration whose stretch is exactly one is a mounting error, and the misalignment section
+    already prices that. This applies the polar rotation of the skew matrix and nothing else, so the
+    difference between it and the full matrix is the stretch - and the two are not additive, which is
+    why the control is a row rather than an assumption.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    m = sensors.polar_parts(sensors.calibration_matrix(skew_deg=(skew_deg, skew_deg, skew_deg)))["rotation"]
+    s = sensors.sample(traj, hz=HZ, gyro_calibration=m)
+    out = {}
+    for kind, kw in (("complementary", {"tau_s": 1.0}), ("mahony", {"kp": 2.0, "ki": 0.0}),
+                     ("mahony_int", {"kp": 2.0, "ki": 0.5})):
+        out[kind] = filters.summarise(filters.run(s, **kw))["max_deg"] \
+            if kind == "complementary" else filters.summarise(
+                filters.run(s, kind="mahony", **kw))["max_deg"]
+    return out
+
+
+def skew_markdown(rows):
+    lines = ["| gyro axis skew | rotation the matrix contains | stretch it leaves | complementary, max tilt error | Mahony without the integral | Mahony with it | the same rotation on its own, with the integral |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.1f deg | %.2f deg | %.2f%% | %.2f deg | %.2f deg | %.2f deg | %.2f deg |" % (
+            r["skew_deg"], r["rotation_deg"], r["stretch_pct"],
+            r["complementary_max_deg"], r["no_integral_max_deg"], r["integral_max_deg"],
+            r["rotation_only_integral_deg"]))
+    return "\n".join(lines)
+
+
 def scale_static_control(scale_pct=0.02):
     """The same error on a platform that is not turning: nothing to multiply, nothing to see."""
     traj = motion.TRAJECTORIES["static"]
@@ -658,6 +725,9 @@ def main():
     djit = delay_jitter_sweep()
     data["delay_jitter"] = djit
     replace_block(README, "delay_jitter", delay_jitter_markdown(djit))
+    skew = skew_case()
+    data["skew"] = skew
+    replace_block(README, "skew", skew_markdown(skew))
     mis = misalignment_case()
     mis_static = misalignment_static()
     data["misalignment"] = mis

@@ -291,6 +291,31 @@ check("the README quotes the delay-jitter table",
       all(line in readme for line in bench.delay_jitter_markdown(_djit).splitlines()
           if line.startswith("|")))
 
+# --- a non-orthogonal calibration, which is two faults in one matrix -----------------------
+_m = sensors.calibration_matrix(skew_deg=(2.0, 2.0, 2.0))
+_parts = sensors.polar_parts(_m)
+import numpy as _np
+_R = _np.array(_parts["rotation"], dtype=float)
+_S = _np.array(_parts["stretch"], dtype=float)
+check("the rotation and the stretch multiply back to the calibration",
+      float(_np.abs(_R @ _S - _np.array(_m)).max()) < 1e-12)
+check("the rotation is a rotation", float(_np.abs(_R @ _R.T - _np.eye(3)).max()) < 1e-12)
+check("and the stretch is symmetric", float(_np.abs(_S - _S.T).max()) < 1e-12)
+_diag = sensors.polar_parts(sensors.calibration_matrix(scale_pct=0.02))
+check("a diagonal calibration contains no rotation and a two per cent stretch",
+      _diag["rotation_deg"] < 1e-9 and abs(max(_diag["stretch_pct"]) - 2.0) < 1e-9,
+      (_diag["rotation_deg"], _diag["stretch_pct"]))
+_sk = bench.skew_case()
+check("a skew costs the integrating filter far more than the non-integrating ones",
+      _sk[-1]["integral_max_deg"] > 4.0 * _sk[-1]["no_integral_max_deg"],
+      (_sk[-1]["integral_max_deg"], _sk[-1]["no_integral_max_deg"]))
+check("and the rotation inside the matrix costs more on its own than the whole matrix does",
+      all(r["rotation_only_integral_deg"] > r["integral_max_deg"] for r in _sk[1:]),
+      [(r["rotation_only_integral_deg"], r["integral_max_deg"]) for r in _sk[1:]])
+check("the README quotes the skew table",
+      all(line in readme for line in bench.skew_markdown(_sk).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

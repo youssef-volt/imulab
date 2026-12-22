@@ -432,6 +432,44 @@
       "seeds": 3
     }
   ],
+  "skew": [
+    {
+      "skew_deg": 0.0,
+      "rotation_deg": 0.0,
+      "stretch_pct": 0.0,
+      "complementary_max_deg": 6.118981410410355,
+      "no_integral_max_deg": 6.095540889023278,
+      "integral_max_deg": 2.132200404405826,
+      "rotation_only_integral_deg": 2.132200404405826
+    },
+    {
+      "skew_deg": 1.0,
+      "rotation_deg": 0.8635576842076744,
+      "stretch_pct": 1.755622698858339,
+      "complementary_max_deg": 6.132024756410023,
+      "no_integral_max_deg": 6.110405454091453,
+      "integral_max_deg": 6.441763788479881,
+      "rotation_only_integral_deg": 7.058809624626217
+    },
+    {
+      "skew_deg": 2.0,
+      "rotation_deg": 1.7223869412585031,
+      "stretch_pct": 3.5324042435536107,
+      "complementary_max_deg": 6.147399419085937,
+      "no_integral_max_deg": 6.12788356901783,
+      "integral_max_deg": 12.246381183715926,
+      "rotation_only_integral_deg": 13.712858900192685
+    },
+    {
+      "skew_deg": 5.0,
+      "rotation_deg": 4.273658041796202,
+      "stretch_pct": 8.998825129967368,
+      "complementary_max_deg": 6.208449288053847,
+      "no_integral_max_deg": 6.18894940150231,
+      "integral_max_deg": 29.675490434080306,
+      "rotation_only_integral_deg": 34.88382812435446
+    }
+  ],
   "misalignment": [
     {
       "misalignment_deg": 0.0,
