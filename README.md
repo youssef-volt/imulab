@@ -226,6 +226,68 @@ the gyro's error grows with time and the accelerometer's does not - which is why
 slower accelerometer time constant buys immunity to acceleration at the cost of drift, and why every
 real estimator on a moving platform gates the accelerometer on how close its magnitude is to g.
 
+## A third source, which is what a real platform does about the acceleration
+
+The section above ends on the gate, and the gate does not help: the estimate is seeded from the
+accelerometer that is already wrong, so believing it less makes things worse. The Limits say there is
+no estimator here that fuses a third source, which is what a real platform does instead. This is that
+third source in the smallest form that answers the question - something outside the IMU knows the
+platform's acceleration and the filter subtracts it before taking its tilt - and the question it
+settles is not whether it works but what it costs. The reference is wrong in one of two ways: a scale
+error, which leaves a fraction of the acceleration behind for as long as the platform accelerates, or
+noise, which the filter averages over its own time constant. The two are swept separately because they
+behave differently, and the gyro's bias is off here so that its own drift does not hide them.
+
+```bash
+python3 -c "import bench; print(bench.third_source_markdown(bench.third_source_case()))"
+```
+```
+<!-- third_source:start -->
+| platform acceleration | what the reference gets wrong | tilt error with the third source | without it | what the left-over acceleration should cost, atan(a eps / g) |
+| ---: | --- | ---: | ---: | ---: |
+| 0.5 m/s2 | 0% of the acceleration | 0.38 deg | 2.89 deg | 0.00 deg |
+| 0.5 m/s2 | 1% of the acceleration | 0.39 deg | 2.89 deg | 0.03 deg |
+| 0.5 m/s2 | 2% of the acceleration | 0.39 deg | 2.89 deg | 0.06 deg |
+| 0.5 m/s2 | 5% of the acceleration | 0.43 deg | 2.89 deg | 0.15 deg |
+| 0.5 m/s2 | 10% of the acceleration | 0.51 deg | 2.89 deg | 0.29 deg |
+| 0.5 m/s2 | 0.5 m/s2 of white noise | 0.47 deg | 2.89 deg | 0.00 deg |
+| 1.0 m/s2 | 0% of the acceleration | 0.38 deg | 5.78 deg | 0.00 deg |
+| 1.0 m/s2 | 1% of the acceleration | 0.39 deg | 5.78 deg | 0.06 deg |
+| 1.0 m/s2 | 2% of the acceleration | 0.41 deg | 5.78 deg | 0.12 deg |
+| 1.0 m/s2 | 5% of the acceleration | 0.51 deg | 5.78 deg | 0.29 deg |
+| 1.0 m/s2 | 10% of the acceleration | 0.74 deg | 5.78 deg | 0.58 deg |
+| 1.0 m/s2 | 0.5 m/s2 of white noise | 0.45 deg | 5.78 deg | 0.00 deg |
+| 2.0 m/s2 | 0% of the acceleration | 0.38 deg | 11.48 deg | 0.00 deg |
+| 2.0 m/s2 | 1% of the acceleration | 0.41 deg | 11.48 deg | 0.12 deg |
+| 2.0 m/s2 | 2% of the acceleration | 0.47 deg | 11.48 deg | 0.23 deg |
+| 2.0 m/s2 | 5% of the acceleration | 0.74 deg | 11.48 deg | 0.58 deg |
+| 2.0 m/s2 | 10% of the acceleration | 1.28 deg | 11.48 deg | 1.17 deg |
+| 2.0 m/s2 | 0.5 m/s2 of white noise | 0.41 deg | 11.48 deg | 0.00 deg |
+| 5.0 m/s2 | 0% of the acceleration | 0.38 deg | 26.97 deg | 0.00 deg |
+| 5.0 m/s2 | 1% of the acceleration | 0.51 deg | 26.97 deg | 0.29 deg |
+| 5.0 m/s2 | 2% of the acceleration | 0.74 deg | 26.97 deg | 0.58 deg |
+| 5.0 m/s2 | 5% of the acceleration | 1.56 deg | 26.97 deg | 1.46 deg |
+| 5.0 m/s2 | 10% of the acceleration | 2.99 deg | 26.97 deg | 2.92 deg |
+| 5.0 m/s2 | 0.5 m/s2 of white noise | 0.35 deg | 26.97 deg | 0.00 deg |
+
+The zero-error rows are the control: with a reference that knows the acceleration exactly
+and a gyro with no bias, every platform acceleration comes back to 0.38 to 0.38 degrees, so
+the 5 m/s2 row's 26.97 degrees was the accelerometer's blindness and subtracting the
+acceleration removes it. What the reference costs is a scale error and not noise: 0.5 m/s2
+of white noise on the same run costs 0.47 degrees, because the filter averages it over its
+own time constant, while a 10% scale error on the 5 m/s2 platform leaves 0.5 m/s2 behind and
+costs 2.99 degrees against atan(a eps / g)'s 2.92 - a bias that lasts as long as the
+acceleration does is not averaged at all, and the closed form is what the filter lands on.
+
+So a third source is worth what its bias is worth rather than what its noise is worth, and
+the number it is worth is set by the reference rather than by the filter - which is why a
+real platform spends its effort on calibrating the reference. What this is not: a lag on the
+reference, which would leave the difference of two accelerations behind and is worse than
+either error here, and a reference that only exists in some conditions, which is a
+scheduling question and not a filter one.
+<!-- third_source:end -->
+```
+
 ## A magnitude gate, and why the magnitude is the wrong thing to gate
 
 The Limits say there is no gate on the accelerometer's magnitude, and the section above prices what
@@ -379,8 +441,13 @@ data rather than from a known field, so a scale error common to all three axes i
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
   in the same channel, and nothing here distinguishes the two. The section above prices it: the filter
   believes `atan(a_h / g)` of tilt, 5.8 degrees at 1 m/s^2 and 27 at 5, and because it is a bias rather
-  than a noise it does not average away. There is no estimator here that fuses a third source, which is what a real
-  platform does about this, and the section above adds the magnitude gate and prices it: every
+  than a noise it does not average away. A third source is in now
+  (`bench.third_source_case`, the section below), as an acceleration the filter subtracts before it
+  takes its tilt: a perfect reference takes the 5 m/s^2 platform's 26.97 deg back to 0.38, a 10% scale
+  error on that reference leaves 2.99 deg against the 2.92 the closed form `atan(a eps / g)` says, and
+  0.5 m/s^2 of white noise on the same reference costs 0.35 because the filter averages it - so the
+  reference is worth what its bias is worth and not what its noise is. The section above also adds the
+  magnitude gate and prices it: every
   accelerating case gets worse (8.11 deg against 7.57 at 1 m/s^2, 34.02 against 28.20 at 5),
   because the estimate is seeded from the accelerometer that is already wrong and the gate then
   leaves the attitude to a 0.6 deg/s gyro bias, which drifts 12 deg in 20 s - more than the error
@@ -835,7 +902,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 141 checks
+python3 tests/test_imulab.py     # 145 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

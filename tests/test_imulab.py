@@ -450,6 +450,31 @@ check("the README quotes the stamp-lag table, which is the three-seed one it car
       all(line in readme for line in bench.stamp_lag_markdown(bench.stamp_lag_rows()).splitlines()
           if line.strip()), bench.stamp_lag_markdown(bench.stamp_lag_rows()).splitlines()[2:3])
 
+
+# --- a third source, which is the answer to the accelerometer's blindness ------------------------
+_ts = bench.third_source_case(accels=(1.0, 5.0))
+_ts_perfect = [r for r in _ts if r["kind"] == "scale" and r["scale_error"] == 0.0]
+_ts_scale = [r for r in _ts if r["kind"] == "scale" and r["scale_error"] > 0.0]
+_ts_noise = [r for r in _ts if r["kind"] == "noise"]
+check("a perfect reference takes the platform's tilt error back to the no-acceleration floor",
+      all(r["final_deg"] < 0.1 * r["without_deg"] for r in _ts_perfect),
+      [(r["accel_mps2"], round(r["final_deg"], 3), round(r["without_deg"], 2)) for r in _ts_perfect])
+_ts_floor = max(r["final_deg"] for r in _ts_perfect)
+check("the reference's scale error adds to the floor in quadrature, and the closed form is the term",
+      all(abs(r["final_deg"]
+              - math.sqrt(r["closed_form_deg"] ** 2 + _ts_floor ** 2))
+          < 0.15 * r["final_deg"] for r in _ts_scale),
+      [(round(r["final_deg"], 2), round(math.sqrt(r["closed_form_deg"] ** 2 + _ts_floor ** 2), 2))
+       for r in _ts_scale])
+check("and the reference's white noise averages out where its scale error does not",
+      all(r["final_deg"] < 0.6 for r in _ts_noise)
+      and max(r["final_deg"] for r in _ts_noise) < max(r["final_deg"] for r in _ts_scale),
+      (max(r["final_deg"] for r in _ts_noise), max(r["final_deg"] for r in _ts_scale)))
+check("the README quotes the third-source table and the paragraph that reads it",
+      bench.third_source_markdown(bench.third_source_case()) in open(
+          os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "README.md")).read())
+
 # the count check is the last thing in the file, so a check added anywhere above it is counted
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)

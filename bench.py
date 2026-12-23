@@ -366,6 +366,111 @@ def md_bias(rows):
 ACCELS = (0.5, 1.0, 2.0, 5.0)
 
 
+
+#: how wrong the third source is, as a fraction of the acceleration it reports: a scale error, which
+#: is the error a reference actually has and the one that does not average out
+ODOM_SCALE_ERROR = (0.0, 0.01, 0.02, 0.05, 0.10)
+
+#: and one white-noise row, to show what a reference's noise costs by comparison - nothing much,
+#: because the filter averages it over its own time constant
+ODOM_NOISE_M_S2 = 0.5
+
+
+def third_source_case(accels=ACCELS, scales=ODOM_SCALE_ERROR, noise_m_s2=ODOM_NOISE_M_S2,
+                      duration_s=20.0):
+    """What a third source buys, which the Limits say is not here.
+
+    The Limits say a moving platform's linear acceleration lands in the accelerometer's channel and
+    nothing distinguishes it from gravity, that the magnitude gate does not help because the estimate
+    is seeded from the accelerometer that is already wrong, and that there is no estimator here which
+    fuses a third source - which is what a real platform does about it. This is that third source in
+    the smallest form that answers the question: something outside the IMU knows the platform's
+    acceleration, and the filter subtracts it before taking its tilt.
+
+    What the reference costs is its own error, and there are two kinds. A scale error does not average
+    out - it leaves `a * eps` of acceleration behind for as long as the platform accelerates, which is
+    `atan(a eps / g)` of tilt and is the closed form the table is checked against. White noise does
+    average out, over the filter's own time constant, so the noise row is there to say that the
+    reference's noise is not the problem its bias is.
+
+    A perfect reference is the control: the filter has to come back to the error the same run has
+    without any platform acceleration at all, or the correction is not doing what it says. The gyro's
+    bias is off throughout, because its own drift over twenty seconds is larger than everything the
+    reference does here and the two could not be read apart.
+    """
+    import imulab.motion as motion
+    import imulab.sensors as sensors
+    import imulab.filters as filters
+    import random as _random
+    rows = []
+    for a in accels:
+        traj = motion.linear_accel((a, 0.0, 0.0), duration_s=duration_s)
+        #: the gyro's bias is off in this table on purpose: with it on, its own drift over twenty
+        #: seconds is larger than everything the reference does here and the two cannot be read
+        #: apart. The bias case is the section above; this one is about the reference.
+        stream = sensors.sample(traj, seed=1, gyro_bias_dps=(0.0, 0.0, 0.0))
+        without = filters.summarise(filters.run(stream, kind="complementary", tau_s=1.0))["final_deg"]
+        cases = [("scale", eps, 0.0) for eps in scales] + [("noise", 0.0, noise_m_s2)]
+        for kind, eps, sigma in cases:
+            rng = _random.Random(2024 + int(a * 1000) + int(eps * 1e5) + int(sigma * 1e4))
+            corrected = dict(stream)
+            #: what the reference reports is the platform's acceleration times (1 + eps) plus its own
+            #: noise, so subtracting it leaves `a * eps` behind - a bias while the platform accelerates
+            corrected["rows"] = [
+                dict(row, accel=(row["accel"][0] - a * (1.0 + eps) - rng.gauss(0.0, sigma),
+                                 row["accel"][1], row["accel"][2]))
+                for row in stream["rows"]]
+            rep = filters.summarise(filters.run(corrected, kind="complementary", tau_s=1.0))
+            rows.append({"accel_mps2": a, "kind": kind, "scale_error": eps,
+                         "noise_m_s2": sigma, "final_deg": rep["final_deg"],
+                         "without_deg": without,
+                         "closed_form_deg": math.degrees(math.atan(a * eps / motion.G))})
+    return rows
+
+
+def third_source_markdown(rows) -> str:
+    import textwrap
+    out = ["| platform acceleration | what the reference gets wrong | tilt error with the third "
+           "source | without it | what the left-over acceleration should cost, atan(a eps / g) |",
+           "| ---: | --- | ---: | ---: | ---: |"]
+    for r in rows:
+        if r["kind"] == "scale":
+            what = "%.0f%% of the acceleration" % (100.0 * r["scale_error"])
+        else:
+            what = "%.1f m/s2 of white noise" % r["noise_m_s2"]
+        out.append("| %.1f m/s2 | %s | %.2f deg | %.2f deg | %.2f deg |" % (
+            r["accel_mps2"], what, r["final_deg"], r["without_deg"], r["closed_form_deg"]))
+    out.append("")
+    perfect = [r for r in rows if r["kind"] == "scale" and r["scale_error"] == 0.0]
+    noisy = [r for r in rows if r["kind"] == "noise"]
+    scale = [r for r in rows if r["kind"] == "scale" and r["scale_error"] > 0.0]
+    out.append(textwrap.fill(
+        "The zero-error rows are the control: with a reference that knows the acceleration exactly "
+        "and a gyro with no bias, every platform acceleration comes back to %.2f to %.2f degrees, so "
+        "the 5 m/s2 row's %.2f degrees was the accelerometer's blindness and subtracting the "
+        "acceleration removes it. What the reference costs is a scale error and not noise: %.1f m/s2 "
+        "of white noise on the same run costs %.2f degrees, because the filter averages it over its "
+        "own time constant, while a %.0f%% scale error on the 5 m/s2 platform leaves %.1f m/s2 behind "
+        "and costs %.2f degrees against atan(a eps / g)'s %.2f - a bias that lasts as long as the "
+        "acceleration does is not averaged at all, and the closed form is what the filter lands on."
+        % (min(r["final_deg"] for r in perfect), max(r["final_deg"] for r in perfect),
+           max(r["without_deg"] for r in perfect), noisy[0]["noise_m_s2"],
+           max(r["final_deg"] for r in noisy),
+           100.0 * max(r["scale_error"] for r in scale),
+           max(r["accel_mps2"] for r in scale) * max(r["scale_error"] for r in scale),
+           max(r["final_deg"] for r in scale), max(r["closed_form_deg"] for r in scale)),
+        width=92))
+    out.append("")
+    out.append(textwrap.fill(
+        "So a third source is worth what its bias is worth rather than what its noise is worth, and "
+        "the number it is worth is set by the reference rather than by the filter - which is why a "
+        "real platform spends its effort on calibrating the reference. What this is not: a lag on the "
+        "reference, which would leave the difference of two accelerations behind and is worse than "
+        "either error here, and a reference that only exists in some conditions, which is a "
+        "scheduling question and not a filter one.", width=92))
+    return "\n".join(out)
+
+
 def linear_accel_case(accels=ACCELS, duration_s=20.0):
     """A platform accelerating at a fixed attitude: the accelerometer cannot tell it from gravity.
 
@@ -750,7 +855,7 @@ def misalignment_static_markdown(rows):
 README_BLOCKS = ("errors", "noise", "bias", "bias_estimate", "linear_accel", "accel_gate",
                  "gate_control", "hard_iron", "scale", "jitter", "drops", "delay", "corr_jitter",
                  "clock", "clock_closed", "delay_jitter", "skew", "soft_iron", "soft_iron_rotation",
-                 "misalignment", "misalignment_static", "mount_drift")
+                 "misalignment", "misalignment_static", "mount_drift", "third_source")
 
 #: what ``replace_block`` was actually asked to write this run, so ``main`` can be checked against
 #: the list above rather than against its own intentions
@@ -788,6 +893,9 @@ def main():
     gate = gate_case()
     data["accel_gate"] = gate
     replace_block(README, "linear_accel", linear_accel_markdown(lin))
+    third = third_source_case()
+    data["third_source"] = third
+    replace_block(README, "third_source", third_source_markdown(third))
     replace_block(README, "accel_gate", gate_markdown(gate))
     replace_block(README, "gate_control", gate_control_markdown(gate))
     hard = hard_iron_sweep()
