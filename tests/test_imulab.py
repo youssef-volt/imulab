@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -376,6 +377,63 @@ check("the README quotes the correlated clock table",
       all(line in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                     "README.md")).read()
           for line in bench.corr_jitter_markdown(_corr).splitlines() if line.startswith("|")))
+
+# --- a clock that is simply wrong, which a calibration absorbs and a rotation cannot -----------
+_clock = bench.clock_case()
+_clean_clock = sensors.sample(_traj, hz=200.0, seed=1)
+_same_clock = sensors.sample(_traj, hz=200.0, seed=1, clock_scale=1.0)
+check("a clock scale of one is the clean stream, draw for draw, with no interval added to the rows",
+      _clean_clock["rows"] == _same_clock["rows"] and "dt" not in _clean_clock["rows"][1])
+_int = [r["integral_max_deg"] for r in _clock]
+check("the integral's error grows with the clock error at every row",
+      all(b > a for a, b in zip(_int, _int[1:])), [round(x, 2) for x in _int])
+check("every row is worse than the clean run for the estimator without an integral too",
+      all(r["complementary_max_deg"] > _clock[0]["complementary_max_deg"] for r in _clock[1:]),
+      [round(r["complementary_max_deg"], 2) for r in _clock])
+check("and the integral, which wins the clean tumble by 2.9x, ends up the worst of the three",
+      _clock[0]["complementary_max_deg"] / _clock[0]["integral_max_deg"] > 2.5
+      and _clock[-1]["integral_max_deg"] / _clock[-1]["complementary_max_deg"] > 3.0,
+      (_clock[-1]["integral_max_deg"], _clock[-1]["complementary_max_deg"]))
+check("the reciprocal calibration takes the integral back to the clean run",
+      abs(_clock[-1]["calibrated_integral_max_deg"] - _clock[0]["integral_max_deg"]) < 0.2,
+      (_clock[-1]["calibrated_integral_max_deg"], _clock[0]["integral_max_deg"]))
+check("and the complementary filter with it",
+      abs(_clock[-1]["calibrated_complementary_max_deg"] - _clock[0]["complementary_max_deg"]) < 0.5,
+      (_clock[-1]["calibrated_complementary_max_deg"], _clock[0]["complementary_max_deg"]))
+check("the calibration a clock error needs has no rotation in it, at any row",
+      all(r["calibration_rotation_deg"] < 1e-9 for r in _clock))
+check("the same size of fault arriving through the sensor is within a degree of the clock's, both columns",
+      abs(_clock[-2]["sensor_side_integral_max_deg"] - _clock[-2]["integral_max_deg"]) < 1.0
+      and abs(_clock[-2]["sensor_side_complementary_max_deg"]
+              - _clock[-2]["complementary_max_deg"]) < 1.0,
+      (_clock[-2]["sensor_side_integral_max_deg"], _clock[-2]["integral_max_deg"]))
+_closed = bench.clock_closed_form()
+check("the closed form of a level constant-rate run is the error to a millionth of a degree",
+      all(abs(r["difference_deg"]) < 1e-6 for r in _closed), [r["difference_deg"] for r in _closed])
+check("and the exact form is the simpler formula plus the one interval the filter also integrates",
+      all(abs(r["closed_form_deg"] - (r["formula_deg"] + r["lead_deg"])) < 1e-9 for r in _closed),
+      [(r["closed_form_deg"], r["formula_deg"] + r["lead_deg"]) for r in _closed])
+_static_clock = bench.clock_static_control()
+check("a platform that is not turning cannot see a clock error at all",
+      _static_clock["quiet, 1.00"] == 0.0 and _static_clock["quiet, 1.02"] == 0.0, _static_clock)
+check("with the bias left in, the same 2% moves the static run by a twentieth of a degree or less",
+      0.0 < _static_clock["with the bias, 1.02"] - _static_clock["with the bias, 1.00"] < 0.1,
+      _static_clock)
+check("the README quotes the clock table and the paragraph that reads it",
+      bench.clock_markdown(_clock) in readme)
+check("and the closed-form table and its paragraph", bench.clock_closed_markdown(_closed) in readme)
+check("the README quotes the static control's two numbers",
+      ("%.2f" % _static_clock["with the bias, 1.00"]) in readme
+      and ("%.2f" % _static_clock["with the bias, 1.02"]) in readme, _static_clock)
+
+# --- every block in the README is one the generator writes, and one of each ---------------------
+_blocks = re.findall(r"<!-- ([a-z_]+):start -->", readme)
+check("every block in the README is a name the generator writes, and every name has a block",
+      set(_blocks) == set(bench.README_BLOCKS),
+      sorted(set(_blocks) ^ set(bench.README_BLOCKS)))
+check("and no block appears twice, which a replace_block that finds the first pair cannot see",
+      len(_blocks) == len(set(_blocks)) == len(bench.README_BLOCKS),
+      (_blocks.count("errors"), len(_blocks)))
 
 # the count check is the last thing in the file, so a check added anywhere above it is counted
 check("the README states the number of checks this file actually runs",

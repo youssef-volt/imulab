@@ -72,9 +72,6 @@ The estimator levels on the accelerometer and turns on the magnetometer - the he
 between the two fields' horizontal parts, measured about the body's own up axis, so the field cannot
 pull the tilt the accelerometer has already set.
 
-<!-- errors:start -->
-<!-- errors:end -->
-
 The magnetometer has the lowest rms on the held tilt and the tumble - 1.10 degrees against the
 complementary filter's 1.73, and 1.16 against 3.44 - because those are the motions where yaw is the
 error that is left. Its final error on the tumble is 1.37 against Mahony's 0.58, so it is not the best
@@ -359,9 +356,12 @@ data rather than from a known field, so a scale error common to all three axes i
   (`corr_jitter_sweep`, the section below): the interval stretches with the rotation rate rather than
   wandering about it, so the time base is short exactly while the platform turns fast, and that is a
   rate scale error rather than a noise - Mahony goes from 4.6 to 145.82 degrees of peak error at a 10%
-  stretch while the same estimator tolerates a 20% uniform wander at 1.04 degrees. What is still absent
-  is a clock wrong by a constant factor, which a calibration absorbs, and a timestamp with a lag of its
-  own.
+  stretch while the same estimator tolerates a 20% uniform wander at 1.04 degrees. A clock wrong by a
+  constant factor is in now (`clock_scale`, the section above): at 2% it costs the integral 31.56
+  degrees against the 30.97 the same size of gyro scale error costs through the sensor, because a
+  wrong interval scales the bias with the rate as well, and the reciprocal calibration takes it back
+  to 2.17 - a rotation cannot, because the calibration it needs has none in it. What is still absent
+  is a timestamp with a lag of its own.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
   section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
   from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
@@ -558,9 +558,90 @@ zero-mean one is the cheapest, and a clock correlated with the motion is not a t
 is the gyro scale error this file already prices at 30.97 degrees for 2%, arriving through the clock
 instead of the sensor, with the same effect on the estimator that has an integral.
 
-What is still absent is a clock wrong by a constant factor, which a calibration can absorb and a filter
-with no timestamp cannot tell from a gyro scale error, and a timestamp that arrives with a lag of its
-own.
+The clock wrong by a constant factor is priced in the section below, and what is still absent is a
+timestamp that arrives with a lag of its own.
+
+## A clock that is simply wrong, which a calibration absorbs and a filter cannot see
+
+The Limits used to say this was the fault left out, and that a calibration absorbs it. A filter with
+no timestamp cannot see it at all: the rate is right and the interval is not, so the integrated angle
+is scaled by the same factor as the clock, and the error grows with the angle turned rather than with
+the time elapsed. `clock_scale` tags every sample with an interval that many times the true one, which
+is what a filter reading its own clock sees when that clock runs fast or slow.
+
+```bash
+python3 -c "from bench import clock_case, clock_markdown; print(clock_markdown(clock_case()))"
+```
+```
+<!-- clock:start -->
+| clock error | complementary, peak tilt error | Mahony without the integral | Mahony with it | with the 1/scale calibration, complementary | with it, Mahony | the rotation in that calibration |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| +0.0% | 6.12 deg | 6.10 deg | 2.13 deg | 6.12 deg | 2.13 deg | 0.00 deg |
+| +0.1% | 6.41 deg | 6.38 deg | 2.51 deg | 6.13 deg | 2.13 deg | 0.00 deg |
+| +0.5% | 7.56 deg | 7.54 deg | 7.38 deg | 6.15 deg | 2.14 deg | 0.00 deg |
+| +1.0% | 9.02 deg | 9.00 deg | 15.36 deg | 6.18 deg | 2.15 deg | 0.00 deg |
+| +2.0% | 11.96 deg | 11.92 deg | 31.56 deg | 6.24 deg | 2.17 deg | 0.00 deg |
+| +5.0% | 21.01 deg | 20.79 deg | 81.84 deg | 6.42 deg | 2.22 deg | 0.00 deg |
+
+The estimator with an integral is the one this ruins, and monotonically: Mahony takes the
+tumble from 2.13 deg to 2.51 at 0.1%, 7.38 at 0.5%, 15.36 at 1.0%, 31.56 at 2.0% and 81.84
+at 5.0%. The two estimators without one pay less and pay it the same way - 6.12 to 6.41,
+7.56, 9.02, 11.96 and 21.01 - because a clock error is a rate error and neither of them has
+anything that claims to know the rate. The 2.0% row is where the two sections can be
+compared directly: the same size of fault arriving through the sensor instead of the clock
+costs 11.84 deg for the complementary filter and 30.97 for the integral, against 11.96 and
+31.56 here. The gap between them is the one thing a clock does that a gyro scale error does
+not - it scales the bias and the noise with the rate, because it is the interval that is
+wrong and everything integrated over it goes with it. Apply the reciprocal calibration and
+both come back: 6.42 deg against 6.12 for the complementary filter, 2.22 against 2.13 for
+the integral, which is the Limits' claim measured rather than assumed, and what is left over
+is the bias integrated over the longer interval too. The rotation in that calibration is
+0.00 deg at every row, so the half of a calibration a mounting can supply cannot touch this:
+a clock error is a stretch on all three axes at once.
+<!-- clock:end -->
+```
+
+### The same fault where the error is a formula
+
+```bash
+python3 -c "from bench import clock_closed_form, clock_closed_markdown; print(clock_closed_markdown(clock_closed_form()))"
+```
+```
+<!-- clock_closed:start -->
+| clock error | rate | duration | closed form, the angle integrated minus the angle turned | gyro only, final error | difference |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| +0.1% | 0.50 rad/s | 20 s | 0.716340 deg | 0.716340 deg | -2.7e-12 deg |
+| +0.5% | 0.50 rad/s | 20 s | 3.008745 deg | 3.008745 deg | -8.8e-14 deg |
+| +1.0% | 0.50 rad/s | 20 s | 5.874250 deg | 5.874250 deg | -6.0e-13 deg |
+| +2.0% | 0.50 rad/s | 20 s | 11.605260 deg | 11.605260 deg | -2.4e-13 deg |
+| +5.0% | 0.50 rad/s | 20 s | 28.798291 deg | 28.798291 deg | -4.9e-13 deg |
+
+The last column is the whole check: at a clock 5.0% slow the formula says 28.798291 degrees
+and the estimator comes out at 28.798291, and at 0.1% 0.716340 against 0.716340, with bias
+and noise off so there is nothing else in the number. The formula is not quite `|scale - 1|
+* rate * duration`, and the difference is worth stating rather than folding away: at 5.0%
+that simpler form gives 28.6479 deg, while the filter integrates one interval more than the
+truth advanced - 0.1504 deg at this rate - so the exact form is 28.798291. That bookkeeping
+term is one sample and it is in every table in this file, which is why it is usually
+invisible; here it is a quarter of the fault at the bottom row, and it is the difference
+between a check that matches to the last digit and one that misses by a fifth of a degree
+and is explained away. What the table shows about the fault itself is the shape: the error
+is set by the angle turned, not by the time elapsed, which is why the tumble's column is not
+a formula - its rate reverses - and why a run that holds still costs nothing at all.
+<!-- clock_closed:end -->
+```
+
+The control is the platform that is not turning. With the bias and the noise switched off it gives
+0.000 deg at both scales, because a rate of zero is not scaled by anything and the fault has nothing
+to multiply. With the sensors left as they are, the same 2% moves the complementary filter from 2.70
+to 2.76 deg, and that 0.05 is not the clock: it is the bias, integrated over the longer interval the
+filter believes it covered. So a clock error is invisible on a platform that holds still and grows
+with the angle turned - the same sentence as the scale error's static control, arriving through a
+different mechanism.
+
+What is still absent is a timestamp with a lag of its own. A lag on both streams together is a shift
+of the whole record rather than an error in it, which nothing in this file can see and nothing needs
+to; a lag on one of them is the delay the section above already prices.
 
 ## A scale factor error, which the integral makes worse
 
@@ -719,7 +800,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 121 checks
+python3 tests/test_imulab.py     # 138 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

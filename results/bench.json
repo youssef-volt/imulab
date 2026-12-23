@@ -398,6 +398,238 @@
       "seeds": 4
     }
   ],
+  "drops": [
+    {
+      "drop_prob": 0.0,
+      "complementary_deg": 8.556737895358992,
+      "mahony_deg": 2.285099632911523
+    },
+    {
+      "drop_prob": 0.01,
+      "complementary_deg": 8.75507874567152,
+      "mahony_deg": 2.3021982708213438
+    },
+    {
+      "drop_prob": 0.05,
+      "complementary_deg": 8.94532303510093,
+      "mahony_deg": 2.4169257628436576
+    },
+    {
+      "drop_prob": 0.2,
+      "complementary_deg": 9.295826365837726,
+      "mahony_deg": 2.916285867682913
+    }
+  ],
+  "delay": [
+    {
+      "delay_ms": 0.0,
+      "complementary_max_deg": 6.118981410410355,
+      "no_integral_max_deg": 6.095540889023278,
+      "integral_max_deg": 2.132200404405826
+    },
+    {
+      "delay_ms": 5.0,
+      "complementary_max_deg": 6.109077257316614,
+      "no_integral_max_deg": 6.082894112810456,
+      "integral_max_deg": 5.370617839275794
+    },
+    {
+      "delay_ms": 10.0,
+      "complementary_max_deg": 6.091111439407088,
+      "no_integral_max_deg": 6.0531001951503045,
+      "integral_max_deg": 11.199210761427835
+    },
+    {
+      "delay_ms": 20.0,
+      "complementary_max_deg": 6.031005669377612,
+      "no_integral_max_deg": 5.9424093528015485,
+      "integral_max_deg": 22.62815080684556
+    },
+    {
+      "delay_ms": 50.0,
+      "complementary_max_deg": 5.659871455247107,
+      "no_integral_max_deg": 5.221303534199351,
+      "integral_max_deg": 55.00190879499903
+    }
+  ],
+  "corr_jitter": [
+    {
+      "jitter_frac": 0.0,
+      "complementary_delta_deg": 0.0,
+      "mahony_delta_deg": 0.0,
+      "complementary_peak_deg": 7.860580253702005,
+      "mahony_peak_deg": 3.2688640480366282,
+      "mahony_min_delta_deg": 0.0,
+      "mahony_max_delta_deg": 0.0
+    },
+    {
+      "jitter_frac": 0.01,
+      "complementary_delta_deg": -2.877012853531948,
+      "mahony_delta_deg": 11.090013569712347,
+      "complementary_peak_deg": 4.983567400170057,
+      "mahony_peak_deg": 14.358877617748975,
+      "mahony_min_delta_deg": 7.838212834736288,
+      "mahony_max_delta_deg": 13.947505720232794
+    },
+    {
+      "jitter_frac": 0.02,
+      "complementary_delta_deg": -5.474746125544765,
+      "mahony_delta_deg": 27.065685262962244,
+      "complementary_peak_deg": 2.3858341281572395,
+      "mahony_peak_deg": 30.33454931099887,
+      "mahony_min_delta_deg": 24.248102216242263,
+      "mahony_max_delta_deg": 29.192215387397596
+    },
+    {
+      "jitter_frac": 0.05,
+      "complementary_delta_deg": -0.694841981285534,
+      "mahony_delta_deg": 73.97120704315394,
+      "complementary_peak_deg": 7.165738272416472,
+      "mahony_peak_deg": 77.24007109119057,
+      "mahony_min_delta_deg": 71.94804297507034,
+      "mahony_max_delta_deg": 76.39383129253088
+    },
+    {
+      "jitter_frac": 0.1,
+      "complementary_delta_deg": 10.96958379895918,
+      "mahony_delta_deg": 145.82413275489225,
+      "complementary_peak_deg": 18.830164052661186,
+      "mahony_peak_deg": 149.09299680292887,
+      "mahony_min_delta_deg": 142.44581023370733,
+      "mahony_max_delta_deg": 150.61916530167224
+    }
+  ],
+  "clock": [
+    {
+      "clock_pct": 0.0,
+      "sensor_side_integral_max_deg": 2.132200404405826,
+      "sensor_side_complementary_max_deg": 6.118981410410355,
+      "complementary_max_deg": 6.118981410410355,
+      "no_integral_max_deg": 6.095540889023278,
+      "integral_max_deg": 2.132200404405826,
+      "calibrated_complementary_max_deg": 6.118981410410355,
+      "calibrated_integral_max_deg": 2.132200404405826,
+      "calibration_rotation_deg": 0.0,
+      "calibration_stretch_pct": 0.0
+    },
+    {
+      "clock_pct": 0.09999999999998899,
+      "sensor_side_integral_max_deg": 2.5085262413312117,
+      "sensor_side_complementary_max_deg": 6.401078446196403,
+      "complementary_max_deg": 6.407139722128492,
+      "no_integral_max_deg": 6.384404637120258,
+      "integral_max_deg": 2.5096438099794356,
+      "calibrated_complementary_max_deg": 6.125042443472529,
+      "calibrated_integral_max_deg": 2.134039005387733,
+      "calibration_rotation_deg": 0.0,
+      "calibration_stretch_pct": 0.09990009990008542
+    },
+    {
+      "clock_pct": 0.49999999999998934,
+      "sensor_side_integral_max_deg": 7.351047761811223,
+      "sensor_side_complementary_max_deg": 7.534016994514194,
+      "complementary_max_deg": 7.564311855235445,
+      "no_integral_max_deg": 7.542211170737023,
+      "integral_max_deg": 7.377428713920579,
+      "calibrated_complementary_max_deg": 6.149287058574147,
+      "calibrated_integral_max_deg": 2.141383525781501,
+      "calibration_rotation_deg": 0.0,
+      "calibration_stretch_pct": 0.4975124378109319
+    },
+    {
+      "clock_pct": 1.0000000000000009,
+      "sensor_side_integral_max_deg": 15.229641684427333,
+      "sensor_side_complementary_max_deg": 8.959894602329305,
+      "complementary_max_deg": 9.020391769725725,
+      "no_integral_max_deg": 8.995054405387938,
+      "integral_max_deg": 15.36336179310355,
+      "calibrated_complementary_max_deg": 6.17959390470929,
+      "calibrated_integral_max_deg": 2.1505418576548925,
+      "calibration_rotation_deg": 0.0,
+      "calibration_stretch_pct": 0.990099009900991
+    },
+    {
+      "clock_pct": 2.0000000000000018,
+      "sensor_side_integral_max_deg": 30.967952404499897,
+      "sensor_side_complementary_max_deg": 11.842214993206264,
+      "complementary_max_deg": 11.96247792779459,
+      "no_integral_max_deg": 11.915672585337054,
+      "integral_max_deg": 31.556664709819398,
+      "calibrated_complementary_max_deg": 6.240211130896124,
+      "calibrated_integral_max_deg": 2.1687836268068756,
+      "calibration_rotation_deg": 0.0,
+      "calibration_stretch_pct": 1.9607843137254943
+    },
+    {
+      "clock_pct": 5.000000000000004,
+      "sensor_side_integral_max_deg": 78.01348693506715,
+      "sensor_side_complementary_max_deg": 20.722630964188255,
+      "complementary_max_deg": 21.011243861121326,
+      "no_integral_max_deg": 20.788139040611867,
+      "integral_max_deg": 81.8444453287592,
+      "calibrated_complementary_max_deg": 6.422090047682866,
+      "calibrated_integral_max_deg": 2.2230347868044467,
+      "calibration_rotation_deg": 0.0,
+      "calibration_stretch_pct": 4.761904761904767
+    }
+  ],
+  "clock_closed_form": [
+    {
+      "clock_pct": 0.09999999999998899,
+      "rate_rad_s": 0.5,
+      "duration_s": 20.0,
+      "samples": 4001,
+      "formula_deg": 0.5729577951307602,
+      "lead_deg": 0.1433826882314885,
+      "closed_form_deg": 0.7163404833622147,
+      "measured_deg": 0.7163404833594926,
+      "difference_deg": -2.722044811775959e-12
+    },
+    {
+      "clock_pct": 0.49999999999998934,
+      "rate_rad_s": 0.5,
+      "duration_s": 20.0,
+      "samples": 4001,
+      "formula_deg": 2.864788975654055,
+      "lead_deg": 0.14395564602661934,
+      "closed_form_deg": 3.0087446216806697,
+      "measured_deg": 3.0087446216805813,
+      "difference_deg": -8.837375276016246e-14
+    },
+    {
+      "clock_pct": 1.0000000000000009,
+      "rate_rad_s": 0.5,
+      "duration_s": 20.0,
+      "samples": 4001,
+      "formula_deg": 5.729577951308237,
+      "lead_deg": 0.14467184327053287,
+      "closed_form_deg": 5.8742497945787635,
+      "measured_deg": 5.874249794578165,
+      "difference_deg": -5.986322548778844e-13
+    },
+    {
+      "clock_pct": 2.0000000000000018,
+      "rate_rad_s": 0.5,
+      "duration_s": 20.0,
+      "samples": 4001,
+      "formula_deg": 11.459155902616475,
+      "lead_deg": 0.14610423775835993,
+      "closed_form_deg": 11.60526014037485,
+      "measured_deg": 11.605260140374613,
+      "difference_deg": -2.3803181647963356e-13
+    },
+    {
+      "clock_pct": 5.000000000000004,
+      "rate_rad_s": 0.5,
+      "duration_s": 20.0,
+      "samples": 4001,
+      "formula_deg": 28.647889756541186,
+      "lead_deg": 0.1504014212218411,
+      "closed_form_deg": 28.79829117776301,
+      "measured_deg": 28.79829117776252,
+      "difference_deg": -4.902744876744691e-13
+    }
+  ],
   "delay_jitter": [
     {
       "jitter_ms": 0.0,

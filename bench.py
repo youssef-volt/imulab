@@ -323,13 +323,15 @@ def jitter_markdown(rows) -> str:
 
 
 def drop_markdown(rows) -> str:
-    out = ["<!-- drops:start -->",
-           "| samples dropped | complementary, peak | Mahony, peak |",
+    #: the table and nothing else. This used to carry its own start and end markers, which meant it
+    #: could not be handed to ``replace_block`` without nesting a second pair inside the first - and
+    #: that is why the drops table was never wired into ``main`` at all, and why the drops table in
+    #: the README was the one table a generator run could not have caught drifting.
+    out = ["| samples dropped | complementary, peak | Mahony, peak |",
            "| ---: | ---: | ---: |"]
     for r in rows:
         out.append("| %.0f%% | %.2f deg | %.2f deg |" % (
             100.0 * r["drop_prob"], r["complementary_deg"], r["mahony_deg"]))
-    out.append("<!-- drops:end -->")
     return "\n".join(out)
 
 
@@ -739,14 +741,33 @@ def misalignment_static_markdown(rows):
     return "\n".join(lines)
 
 
+#: every block the generator owns, in the order ``main`` writes them. The two directions are checked
+#: where each can fail: this list against the README (a block in the file that is not in the list, or
+#: a name appearing twice, is a table nothing rewrites) by the tests, and the list against what
+#: ``main`` actually writes by the assertion at the end of ``main`` itself - a section whose writer
+#: was added but never wired in is how the drops, delay and correlated-clock tables sat in the README
+#: for three passes with no generator behind them.
+README_BLOCKS = ("errors", "noise", "bias", "bias_estimate", "linear_accel", "accel_gate",
+                 "gate_control", "hard_iron", "scale", "jitter", "drops", "delay", "corr_jitter",
+                 "clock", "clock_closed", "delay_jitter", "skew", "soft_iron", "soft_iron_rotation",
+                 "misalignment", "misalignment_static", "mount_drift")
+
+#: what ``replace_block`` was actually asked to write this run, so ``main`` can be checked against
+#: the list above rather than against its own intentions
+WRITTEN = []
+
+
 def replace_block(path, name, text):
     src = path.read_text()
     start, end = "<!-- %s:start -->" % name, "<!-- %s:end -->" % name
     if start not in src or end not in src:
         raise SystemExit("README has no %s block" % name)
+    if src.count(start) != 1 or src.count(end) != 1:
+        raise SystemExit("README has %d %s blocks" % (src.count(start), name))
     i = src.index(start) + len(start)
     j = src.index(end)
     path.write_text(src[:i] + "\n" + text.strip() + "\n" + src[j:])
+    WRITTEN.append(name)
 
 
 def main():
@@ -777,6 +798,21 @@ def main():
     jit = jitter_sweep()
     data["jitter"] = jit
     replace_block(README, "jitter", jitter_markdown(jit))
+    drops = drop_sweep()
+    data["drops"] = drops
+    replace_block(README, "drops", drop_markdown(drops))
+    delay = delay_sweep()
+    data["delay"] = delay
+    replace_block(README, "delay", delay_table(delay))
+    corr = corr_jitter_sweep()
+    data["corr_jitter"] = corr
+    replace_block(README, "corr_jitter", corr_jitter_markdown(corr))
+    clock = clock_case()
+    data["clock"] = clock
+    replace_block(README, "clock", clock_markdown(clock))
+    closed = clock_closed_form()
+    data["clock_closed_form"] = closed
+    replace_block(README, "clock_closed", clock_closed_markdown(closed))
     djit = delay_jitter_sweep()
     data["delay_jitter"] = djit
     replace_block(README, "delay_jitter", delay_jitter_markdown(djit))
@@ -813,10 +849,18 @@ def main():
         _table(sensors.soft_iron_rotation_markdown(soft_rot)) +
         "<h3>The closed form, with nothing else wrong with the sensors</h3>"
         + _table(misalignment_static_markdown(mis_static)) +
-        "<h2>A mounting angle that creeps</h2>" + _table(drift_markdown(drift)))
+        "<h2>A mounting angle that creeps</h2>" + _table(drift_markdown(drift)) +
+        "<h2>A clock that is simply wrong</h2>" + _table(clock_markdown(clock)) +
+        _table(clock_closed_markdown(closed)))
     for r in errors:
         print("%-8s %-28s rms %6.2f  max %6.2f" % (
             r["trajectory"], r["estimator"], r["rms_deg"], r["max_deg"]))
+    #: a block in the list that nothing wrote, or one written twice, is a table the README claims is
+    #: generated and is not. This runs at the end, after every writer, so it cannot pass on a promise.
+    missing = [name for name in README_BLOCKS if name not in WRITTEN]
+    extra = [name for name in WRITTEN if name not in README_BLOCKS]
+    if missing or extra:
+        raise SystemExit("blocks not written: %s; written but unlisted: %s" % (missing, extra))
 
 
 def _table(md):
@@ -907,15 +951,20 @@ def delay_static_control(delay_s=0.05):
     return out
 
 
-def delay_markdown(rows):
-    import textwrap
+def delay_table(rows):
+    """The delay table on its own, which is what the README's block holds."""
     lines = ["| accelerometer delay | complementary, max tilt error | Mahony without the integral | Mahony with it |",
              "| ---: | ---: | ---: | ---: |"]
     for r in rows:
         lines.append("| %.0f ms | %.2f deg | %.2f deg | %.2f deg |" % (
             r["delay_ms"], r["complementary_max_deg"], r["no_integral_max_deg"],
             r["integral_max_deg"]))
-    lines.append("")
+    return "\n".join(lines)
+
+
+def delay_markdown(rows):
+    import textwrap
+    lines = [delay_table(rows), ""]
     first, last = rows[0], rows[-1]
     lines.append(textwrap.fill(
         "On the tumble a %.0f ms delay leaves the complementary filter where it was - %.2f deg "
@@ -929,10 +978,6 @@ def delay_markdown(rows):
            last["no_integral_max_deg"], rows[0]["no_integral_max_deg"], last["delay_ms"],
            last["integral_max_deg"], first["integral_max_deg"]), width=92))
     return "\n".join(lines)
-
-
-if __name__ == "__main__":
-    main()
 
 
 #: how much the sample interval stretches at the trajectory's peak rate, for the correlated sweep.
@@ -988,3 +1033,191 @@ def corr_jitter_markdown(rows) -> str:
             100.0 * r["jitter_frac"], r["complementary_delta_deg"], r["mahony_delta_deg"],
             r["mahony_min_delta_deg"], r["mahony_max_delta_deg"]))
     return "\n".join(lines)
+
+#: clock scales: the interval the filter is given, against the true one. Above one is a clock that
+#: loses time - the filter believes the run lasted that much longer than it did - and one is the
+#: nominal clock, bit-identical to the streams every other table here was built from.
+CLOCK_SCALES = (1.0, 1.001, 1.005, 1.01, 1.02, 1.05)
+
+
+def clock_case(scales=CLOCK_SCALES, traj_name="tumble"):
+    """A clock wrong by a constant factor, which a calibration can absorb and a filter cannot see.
+
+    The Limits used to say this was the one timing fault left out, and that a calibration absorbs it.
+    Every sample here carries an interval ``clock_scale`` times the true one, which is what a filter
+    reading its own clock sees when that clock runs fast or slow: the rate is right and the time base
+    is not, so the integrated angle is scaled by the same factor, and the error grows with how far
+    the platform has turned rather than with the time elapsed. Two things follow that the scale
+    section does not have. It is invisible to a platform that is not turning, like a scale error -
+    and unlike a scale error it multiplies the bias and the noise as well, because it is the interval
+    that is wrong and everything integrated over it is scaled with the rate. The last three columns
+    are the Limits' own claim measured: the same run with a gyro calibration of ``1 / clock_scale``,
+    and the rotation that calibration contains.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    rows = []
+    for scale in scales:
+        smp = sensors.sample(traj, hz=HZ, clock_scale=scale)
+        comp = filters.summarise(filters.run(smp, kind="complementary", tau_s=1.0))["max_deg"]
+        noint = filters.summarise(filters.run(smp, kind="mahony", kp=2.0, ki=0.0))["max_deg"]
+        withint = filters.summarise(filters.run(smp, kind="mahony", kp=2.0, ki=0.5))["max_deg"]
+        # the calibration the Limits promise: the reciprocal of the clock scale, on every axis
+        cal = sensors.calibration_matrix(scale_pct=1.0 / scale - 1.0)
+        parts = sensors.polar_parts(cal)
+        smp_cal = sensors.sample(traj, hz=HZ, clock_scale=scale, gyro_calibration=cal)
+        comp_cal = filters.summarise(filters.run(smp_cal, kind="complementary", tau_s=1.0))["max_deg"]
+        int_cal = filters.summarise(filters.run(smp_cal, kind="mahony", kp=2.0, ki=0.5))["max_deg"]
+        # the same size of fault arriving through the sensor instead of the clock, so the difference
+        # between the two sections is a computed number and not a sentence about one
+        smp_sensor = sensors.sample(traj, hz=HZ, gyro_scale_error_pct=scale - 1.0)
+        sensor_side = filters.summarise(filters.run(smp_sensor, kind="mahony", kp=2.0,
+                                                    ki=0.5))["max_deg"]
+        sensor_side_comp = filters.summarise(filters.run(smp_sensor, kind="complementary",
+                                                         tau_s=1.0))["max_deg"]
+        rows.append({"clock_pct": 100.0 * (scale - 1.0),
+                     "sensor_side_integral_max_deg": sensor_side,
+                     "sensor_side_complementary_max_deg": sensor_side_comp,
+                     "complementary_max_deg": comp,
+                     "no_integral_max_deg": noint,
+                     "integral_max_deg": withint,
+                     "calibrated_complementary_max_deg": comp_cal,
+                     "calibrated_integral_max_deg": int_cal,
+                     "calibration_rotation_deg": parts["rotation_deg"],
+                     "calibration_stretch_pct": max(abs(x) for x in parts["stretch_pct"])})
+    return rows
+
+
+def clock_markdown(rows) -> str:
+    import textwrap
+    lines = ["| clock error | complementary, peak tilt error | Mahony without the integral | Mahony with it | with the 1/scale calibration, complementary | with it, Mahony | the rotation in that calibration |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %+.1f%% | %.2f deg | %.2f deg | %.2f deg | %.2f deg | %.2f deg | %.2f deg |" % (
+            r["clock_pct"], r["complementary_max_deg"], r["no_integral_max_deg"],
+            r["integral_max_deg"], r["calibrated_complementary_max_deg"],
+            r["calibrated_integral_max_deg"], r["calibration_rotation_deg"]))
+    lines.append("")
+    first, last = rows[0], rows[-1]
+    turning = [r for r in rows if r["clock_pct"] > 0.0]
+    pair = turning[-2] if len(turning) > 1 else turning[-1]
+    lines.append(textwrap.fill(
+        "The estimator with an integral is the one this ruins, and monotonically: Mahony takes the "
+        "tumble from %.2f deg to %.2f at %.1f%%, %.2f at %.1f%%, %.2f at %.1f%%, %.2f at %.1f%% and "
+        "%.2f at %.1f%%. The two estimators without one pay less and pay it the same way - %.2f to "
+        "%.2f, %.2f, %.2f, %.2f and %.2f - because a clock error is a rate error and neither of them "
+        "has anything that claims to know the rate. The %.1f%% row is where the two sections can be "
+        "compared directly: the same size of fault arriving through the sensor instead of the clock "
+        "costs %.2f deg for the complementary filter and %.2f for the integral, against %.2f and "
+        "%.2f here. The gap between them is the one thing a clock does that a gyro scale error does "
+        "not - it scales the bias and the noise with the rate, because it is the interval that is "
+        "wrong and everything integrated over it goes with it. Apply the reciprocal calibration and "
+        "both come back: %.2f deg against %.2f for the complementary filter, %.2f against %.2f for "
+        "the integral, which is the Limits' claim measured rather than assumed, and what is left over "
+        "is the bias integrated over the longer interval too. The rotation in that calibration is "
+        "%.2f deg at every row, so the half of a calibration a mounting can supply cannot touch this: "
+        "a clock error is a stretch on all three axes at once."
+        % (first["integral_max_deg"], turning[0]["integral_max_deg"], turning[0]["clock_pct"],
+           turning[1]["integral_max_deg"], turning[1]["clock_pct"],
+           turning[2]["integral_max_deg"], turning[2]["clock_pct"],
+           turning[3]["integral_max_deg"], turning[3]["clock_pct"],
+           last["integral_max_deg"], last["clock_pct"],
+           first["complementary_max_deg"], turning[0]["complementary_max_deg"],
+           turning[1]["complementary_max_deg"], turning[2]["complementary_max_deg"],
+           turning[3]["complementary_max_deg"], last["complementary_max_deg"],
+           pair["clock_pct"], pair["sensor_side_complementary_max_deg"],
+           pair["sensor_side_integral_max_deg"], pair["complementary_max_deg"],
+           pair["integral_max_deg"],
+           last["calibrated_complementary_max_deg"], first["complementary_max_deg"],
+           last["calibrated_integral_max_deg"], first["integral_max_deg"],
+           last["calibration_rotation_deg"]), width=92))
+    return "\n".join(lines)
+
+
+def clock_closed_form(scales=CLOCK_SCALES[1:], rate_rad_s=0.5, duration_s=20.0):
+    """The same fault where the error is a formula instead of a column of numbers.
+
+    Held level and turning at a constant rate, a filter that integrates ``rate`` for ``clock_scale``
+    times the true interval at every sample has turned ``clock_scale`` times the true angle, so its
+    error is ``|clock_scale - 1| * rate * duration`` in radians - the angle turned, not the time
+    elapsed. The closed form here carries one more term, and it is a property of the code rather than
+    of the fault: the filter integrates the first sample too, so it integrates N intervals where the
+    truth advanced N - 1. At 0.5 rad/s that is 0.14 degrees on its own, which is not negligible
+    against a 0.1% clock, so it is in the formula and not in a footnote. Bias and noise are switched
+    off, so what is left in the last column is arithmetic and nothing else.
+    """
+    dt = 1.0 / HZ
+    rows = []
+    for scale in scales:
+        traj = motion.yaw_sweep(rate_rad_s=rate_rad_s, duration_s=duration_s,
+                                pitch_rad=0.0, roll_rad=0.0)
+        smp = sensors.sample(traj, hz=HZ, gyro_bias_dps=(0.0, 0.0, 0.0),
+                             gyro_noise_dps_sqrt_hz=0.0, accel_noise_mg=0.0, mag_noise_ut=0.0,
+                             clock_scale=scale)
+        n = len(smp["rows"])
+        integrated = rate_rad_s * n * dt * scale
+        turned = rate_rad_s * (n - 1) * dt
+        measured = filters.run(smp, kind="gyro_only", use_accel=False)[-1]
+        closed = math.degrees(abs(integrated - turned))
+        rows.append({"clock_pct": 100.0 * (scale - 1.0), "rate_rad_s": rate_rad_s,
+                     "duration_s": (n - 1) * dt, "samples": n,
+                     "formula_deg": math.degrees(abs(scale - 1.0) * turned),
+                     "lead_deg": math.degrees(rate_rad_s * dt * scale),
+                     "closed_form_deg": closed, "measured_deg": measured,
+                     "difference_deg": measured - closed})
+    return rows
+
+
+def clock_closed_markdown(rows) -> str:
+    import textwrap
+    lines = ["| clock error | rate | duration | closed form, the angle integrated minus the angle turned | gyro only, final error | difference |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %+.1f%% | %.2f rad/s | %.0f s | %.6f deg | %.6f deg | %+.1e deg |" % (
+            r["clock_pct"], r["rate_rad_s"], r["duration_s"], r["closed_form_deg"],
+            r["measured_deg"], r["difference_deg"]))
+    lines.append("")
+    first, last = rows[0], rows[-1]
+    lines.append(textwrap.fill(
+        "The last column is the whole check: at a clock %.1f%% slow the formula says %.6f degrees "
+        "and the estimator comes out at %.6f, and at %.1f%% %.6f against %.6f, with bias and noise "
+        "off so there is nothing else in the number. The formula is not quite "
+        "`|scale - 1| * rate * duration`, and the difference is worth stating rather than folding "
+        "away: at %.1f%% that simpler form gives %.4f deg, while the filter integrates one interval "
+        "more than the truth advanced - %.4f deg at this rate - so the exact form is %.6f. That "
+        "bookkeeping term is one sample and it is in every table in this file, which is why it is "
+        "usually invisible; here it is a quarter of the fault at the bottom row, and it is the "
+        "difference between a check that matches to the last digit and one that misses by a fifth of "
+        "a degree and is explained away. What the table shows about the fault itself is the shape: "
+        "the error is set by the angle turned, not by the time elapsed, which is why the tumble's "
+        "column is not a formula - its rate reverses - and why a run that holds still costs nothing "
+        "at all."
+        % (last["clock_pct"], last["closed_form_deg"], last["measured_deg"],
+           first["clock_pct"], first["closed_form_deg"], first["measured_deg"],
+           last["clock_pct"], last["formula_deg"], last["lead_deg"], last["closed_form_deg"]),
+        width=92))
+    return "\n".join(lines)
+
+
+def clock_static_control(scale=1.02):
+    """The same fault on a platform that is not turning: there is no rate to multiply.
+
+    Two rows, because the interesting control is the one with the sensors switched off: a clock that
+    is wrong cannot misintegrate a rate of zero, so with no bias and no noise the error is exactly
+    zero at both scales and the fault is invisible. With the bias left in, the only thing that moves
+    is the bias - integrated over the longer interval the filter believes - and that is the residual
+    the clock leaves on a platform that is holding still.
+    """
+    traj = motion.TRAJECTORIES["static"]
+    out = {}
+    for label, kw in (("quiet", {"gyro_bias_dps": (0.0, 0.0, 0.0), "gyro_noise_dps_sqrt_hz": 0.0,
+                                 "accel_noise_mg": 0.0}),
+                      ("with the bias", {})):
+        for s in (1.0, scale):
+            smp = sensors.sample(traj, hz=HZ, clock_scale=s, **kw)
+            out["%s, %.2f" % (label, s)] = filters.summarise(
+                filters.run(smp, kind="complementary", tau_s=1.0))["max_deg"]
+    return out
+
+
+if __name__ == "__main__":
+    main()

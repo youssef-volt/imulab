@@ -4,7 +4,8 @@ The gyro reports the body rate with a constant bias and white noise whose size i
 noise density in deg/s/sqrt(Hz) is multiplied by 1/sqrt(dt) to give the per-sample standard
 deviation. The accelerometer reports specific force with white noise in mg, and nothing else: no
 scale factor, no misalignment, no vibration, which is the limit this package states. A scale factor
-and a mounting misalignment are both priced now; the vibration and the temperature are not.
+and a mounting misalignment are both priced now, and so is a clock wrong by a constant factor
+(`clock_scale`); the vibration and the temperature are not.
 """
 
 from __future__ import annotations
@@ -80,7 +81,7 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
            misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0, drop_prob=0.0,
            jitter_frac=0.0, accel_delay_jitter_s=0.0, gyro_calibration=None,
            misalignment_drift_dps=(0.0, 0.0, 0.0), jitter_correlated_frac=0.0,
-           jitter_omega_ref_rad_s=None):
+           jitter_omega_ref_rad_s=None, clock_scale=1.0):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -121,6 +122,18 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
     #: normalised by the trajectory's own peak rate, so ``1.0`` means the interval doubles at the
     #: fastest point of the motion. Zero leaves every draw above untouched.
     correlated = float(jitter_correlated_frac)
+    #: a clock wrong by a constant factor: every sample is tagged with an interval ``clock_scale``
+    #: times the true one, which is what a filter reading its own clock sees when that clock runs
+    #: fast or slow. The rate is right and the time base is not, so the integrated angle - and the
+    #: bias and the noise integrated with it - is scaled by the same factor. It is priced on its own
+    #: rather than on top of a clock that wanders, because the two faults together would be one
+    #: number with two causes and neither could be read off the table.
+    clock = float(clock_scale)
+    if clock <= 0.0:
+        raise ValueError("a clock scale must be positive")
+    if clock != 1.0 and (drop_prob > 0.0 or jitter_frac > 0.0 or correlated > 0.0):
+        raise ValueError("a clock wrong by a constant factor is priced on its own, not on top of a "
+                         "clock that wanders or a sample that is dropped")
     if jitter_omega_ref_rad_s is None:
         _ts = [k / hz for k in range(n)]
         jitter_omega_ref_rad_s = max(math.sqrt(sum(c * c for c in traj["omega"](_t))) for _t in _ts) or 1.0
@@ -197,6 +210,13 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
                          "mag": prev["mag"], "dt": t - prev["t"], "dropped": True})
             continue
         rows.append({"t": t, "q": q, "gyro": gyro, "accel": acc, "mag": mag})
+    if clock != 1.0:
+        #: the row carries the interval the filter is given, the same mechanism a dropped sample
+        #: uses: the truth is sampled where it actually was, and what is wrong is the time the
+        #: filter believes each sample covers. At one this key is not written at all, so every other
+        #: table in this repository is built from rows that are exactly what they were.
+        for row in rows:
+            row["dt"] = dt * clock
     out = {"hz": hz, "dt": dt, "rows": rows, "bias_dps": tuple(gyro_bias_dps)}
     if bias_trace:
         out["bias_trace_rad"] = bias_trace
