@@ -355,8 +355,13 @@ data rather than from a known field, so a scale error common to all three axes i
   on every seed - the cheapest of the three timing faults, because a jittered clock is zero-mean
   and a delay is a bias. A delay that varies is in now (`accel_delay_jitter_s`, the section above): at a 20 ms mean, 20 ms of
   jitter about it adds 0.19 deg to the 22.63 the mean costs, so the mean is nearly the whole of a
-  delay and the variation is the cheap part. What is still absent is jitter that is correlated with
-  the trajectory rather than drawn uniform.
+  delay and the variation is the cheap part. Jitter that is correlated with the trajectory is in now
+  (`corr_jitter_sweep`, the section below): the interval stretches with the rotation rate rather than
+  wandering about it, so the time base is short exactly while the platform turns fast, and that is a
+  rate scale error rather than a noise - Mahony goes from 4.6 to 145.82 degrees of peak error at a 10%
+  stretch while the same estimator tolerates a 20% uniform wander at 1.04 degrees. What is still absent
+  is a clock wrong by a constant factor, which a calibration absorbs, and a timestamp with a lag of its
+  own.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
   section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
   from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
@@ -510,6 +515,52 @@ is zero-mean averages out, and what is left of it is under a hundredth of what t
 
 What a variable delay would still do is outside this model: the draw is uniform and independent of
 the trajectory, and a real bus's jitter is correlated with its load and with what else is on it.
+
+## The same clock, wandering with the motion instead of around it
+
+The paragraph above is where the uncorrelated jitter section leaves off, and the section above that
+prices the uncorrelated kind: a zero-mean wander of the interval, worth about a degree at 20%. This is
+the other kind. The interval is a function of the rotation rate - `dt (1 + c |w| / w_peak)` - which is
+what a driver whose bus is busy with the motion does, and it is not zero-mean at all: the filter
+integrates the nominal `dt` every time, so its time base is short exactly while the platform is turning
+fast. That is a scale error on the rate rather than a noise on the clock, and the two are the same
+thing to any estimator carrying a bias state.
+
+```bash
+python3 -c "from bench import corr_jitter_sweep, corr_jitter_markdown; print(corr_jitter_markdown(corr_jitter_sweep()))"
+```
+```
+<!-- corr_jitter:start -->
+| interval stretch at the peak rate | complementary, change | Mahony, change | Mahony change, seed range |
+| ---: | ---: | ---: | ---: |
+| 0% | +0.00 deg | +0.00 deg | +0.00 to +0.00 deg |
+| 1% | -2.88 deg | +11.09 deg | +7.84 to +13.95 deg |
+| 2% | -5.47 deg | +27.07 deg | +24.25 to +29.19 deg |
+| 5% | -0.69 deg | +73.97 deg | +71.95 to +76.39 deg |
+| 10% | +10.97 deg | +145.82 deg | +142.45 to +150.62 deg |
+<!-- corr_jitter:end -->
+```
+
+The two estimators answer in opposite directions, and for the same reason. Mahony's error grows
+monotonically and on every seed: 11 degrees at a 1% stretch, 27 at 2, 146 at 10, which is the attitude
+lost rather than degraded. A tenth of a stretch is a plausible bus under load, and it is 140 times what
+the same estimator tolerates from a 20% zero-mean wander - because a zero-mean wander integrates to
+something small and a stretch integrates to a rate wrong by a constant factor, which the bias state
+adopts and holds.
+
+The complementary filter's error falls first, -2.88 degrees at 1% and -5.47 at 2%, before turning
+positive at 10. That is not the filter being robust: its own lag and the accumulated time deficit have
+opposite signs over that range, so one cancels part of the other. A coincidence that holds for this
+trajectory and this time constant is not a property to rely on, and it stops holding at 10%.
+
+So the ranking the section above draws needs its scope stated with it. Of the three timing faults the
+zero-mean one is the cheapest, and a clock correlated with the motion is not a timing fault at all - it
+is the gyro scale error this file already prices at 30.97 degrees for 2%, arriving through the clock
+instead of the sensor, with the same effect on the estimator that has an integral.
+
+What is still absent is a clock wrong by a constant factor, which a calibration can absorb and a filter
+with no timestamp cannot tell from a gyro scale error, and a timestamp that arrives with a lag of its
+own.
 
 ## A scale factor error, which the integral makes worse
 
@@ -668,7 +719,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 116 checks
+python3 tests/test_imulab.py     # 121 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

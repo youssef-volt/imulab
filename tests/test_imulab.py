@@ -355,8 +355,31 @@ check("the integral's advantage over the complementary filter falls from 2.9x to
 check("the README quotes the drift table, row for row",
       bench.drift_markdown(_drift).split("\n\n")[0] in readme)
 
-check("the README states the number of checks this file actually runs",
+# --- a clock that wanders with the motion, which is a rate scale error and not a noise
+_traj = motion.TRAJECTORIES["tumble"]
+_clean = sensors.sample(_traj, hz=200.0, seed=0)
+_same = sensors.sample(_traj, hz=200.0, seed=0, jitter_correlated_frac=0.0)
+check("a stretch of zero is the clean stream, draw for draw",
+      _clean["rows"] == _same["rows"] and _clean["dt"] == _same["dt"])
+_corr = bench.corr_jitter_sweep(seeds=(0, 1, 2))
+_deltas = [r["mahony_delta_deg"] for r in _corr]
+check("the correlated clock is monotone in the stretch and zero at zero",
+      _deltas[0] == 0.0 and all(b > a for a, b in zip(_deltas, _deltas[1:])), _deltas)
+check("and it costs every seed, not only the mean",
+      all(r["mahony_min_delta_deg"] > 0.0 for r in _corr[1:]),
+      [r["mahony_min_delta_deg"] for r in _corr])
+_uniform = bench.jitter_sweep(jitters=(0.20,), seeds=(0, 1, 2))[0]
+check("a tenth of a stretch is far worse than a fifth of uniform wander",
+      _corr[-1]["mahony_delta_deg"] > 50.0 * _uniform["mahony_delta_deg"],
+      (_corr[-1]["mahony_delta_deg"], _uniform["mahony_delta_deg"]))
+check("the README quotes the correlated clock table",
+      all(line in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                    "README.md")).read()
+          for line in bench.corr_jitter_markdown(_corr).splitlines() if line.startswith("|")))
 
+# the count check is the last thing in the file, so a check added anywhere above it is counted
+check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 
 print("all %d checks passed" % ran[0])
+

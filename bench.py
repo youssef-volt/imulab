@@ -933,3 +933,58 @@ def delay_markdown(rows):
 
 if __name__ == "__main__":
     main()
+
+
+#: how much the sample interval stretches at the trajectory's peak rate, for the correlated sweep.
+#: 0.10 is a tenth: an interval 10% longer at the fastest point of the motion and nominal at rest.
+CORR_JITTERS = (0.0, 0.01, 0.02, 0.05, 0.10)
+
+
+def corr_jitter_sweep(jitters=CORR_JITTERS, seeds=(0, 1, 2)) -> list[dict]:
+    """A clock that wanders *with* the motion, which is a different fault from a clock that wanders.
+
+    The Limits said jitter correlated with the trajectory was still absent, and the section above
+    prices the uncorrelated kind: a zero-mean wander of the interval, worth 1.04 deg of peak error at
+    20%. This makes the interval a function of the rotation rate - the interval is ``dt (1 + c |w| /
+    w_peak)`` - which is what a driver whose bus is busy with the motion does, and it is not
+    zero-mean at all: the filter integrates the nominal ``dt`` every time, so the time base is short
+    exactly while the platform is turning fast. That is a scale error on the rate rather than a
+    noise on the clock, and an estimator with a bias state cannot tell the two apart.
+
+    Every run is paired against the same seed's clean run, because the seed-to-seed spread of this
+    trajectory is several degrees.
+    """
+    traj = motion.TRAJECTORIES["tumble"]
+
+    def peaks(c: float, seed: int) -> tuple[float, float]:
+        s = sensors.sample(traj, hz=HZ, seed=seed, jitter_correlated_frac=c)
+        return (max(filters.run(s, kind="complementary", tau_s=1.0)),
+                max(filters.run(s, kind="mahony", kp=2.0, ki=0.5)))
+
+    clean = {seed: peaks(0.0, seed) for seed in seeds}
+    rows = []
+    for c in jitters:
+        comp, mah, comp_abs, mah_abs = [], [], [], []
+        for seed in seeds:
+            cc, mm = peaks(c, seed)
+            comp.append(cc - clean[seed][0])
+            mah.append(mm - clean[seed][1])
+            comp_abs.append(cc)
+            mah_abs.append(mm)
+        rows.append({"jitter_frac": c,
+                     "complementary_delta_deg": sum(comp) / len(comp),
+                     "mahony_delta_deg": sum(mah) / len(mah),
+                     "complementary_peak_deg": sum(comp_abs) / len(comp_abs),
+                     "mahony_peak_deg": sum(mah_abs) / len(mah_abs),
+                     "mahony_min_delta_deg": min(mah), "mahony_max_delta_deg": max(mah)})
+    return rows
+
+
+def corr_jitter_markdown(rows) -> str:
+    lines = ["| interval stretch at the peak rate | complementary, change | Mahony, change |"
+             " Mahony change, seed range |", "| ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.0f%% | %+.2f deg | %+.2f deg | %+.2f to %+.2f deg |" % (
+            100.0 * r["jitter_frac"], r["complementary_delta_deg"], r["mahony_delta_deg"],
+            r["mahony_min_delta_deg"], r["mahony_max_delta_deg"]))
+    return "\n".join(lines)
