@@ -360,8 +360,11 @@ data rather than from a known field, so a scale error common to all three axes i
   constant factor is in now (`clock_scale`, the section above): at 2% it costs the integral 31.56
   degrees against the 30.97 the same size of gyro scale error costs through the sensor, because a
   wrong interval scales the bias with the rate as well, and the reciprocal calibration takes it back
-  to 2.17 - a rotation cannot, because the calibration it needs has none in it. What is still absent
-  is a timestamp with a lag of its own.
+  to 2.17 - a rotation cannot, because the calibration it needs has none in it. A timestamp with a lag of its own is in now (`stamp_lag_rows`, the section
+  above), and it is the one timing fault here that costs nothing: every stamp moves and no interval
+  does, so the estimate is the clean run's exactly - while the same lag on the accelerometer's data
+  alone costs the integral 53.8 degrees at 50 ms. A lag is a fault when it is asymmetric or when it
+  varies, not when it is shared.
 - **Yaw is unobservable from gravity, and a magnetometer is a biased substitute.** The magnetometer
   section above adds one and prices it: it takes the held tilt from 2.60 to 1.06 degrees and the tumble
   from 6.10 to 1.37, lags a constant turn by the turn rate times its gain, and converges to
@@ -643,6 +646,38 @@ What is still absent is a timestamp with a lag of its own. A lag on both streams
 of the whole record rather than an error in it, which nothing in this file can see and nothing needs
 to; a lag on one of them is the delay the section above already prices.
 
+## A timestamp with a lag of its own, which is the one timing fault that costs nothing
+
+The clock list in the Limits ends with what is still absent: "a timestamp with a lag of its own".
+`sensors.sample(..., stamp_lag_s=...)` is that fault - every sample stamped that much later than it
+was taken, with the measurements untouched - and it is free. The filter reads intervals, not stamps,
+so a lag shared by the whole stream moves every stamp and no interval, and the estimate is the clean
+run's to the last digit.
+
+```bash
+python3 -c "import bench; print(bench.stamp_lag_markdown(bench.stamp_lag_rows()))"
+```
+```
+| the lag | applied to | complementary, change | Mahony, change | Mahony peak |
+| ---: | --- | ---: | ---: | ---: |
+| 10 ms | every stamp | +0.000 deg | +0.000 deg | 2.50 deg |
+| 10 ms | the accelerometer's data | -0.032 deg | +9.929 deg | 12.43 deg |
+| 50 ms | every stamp | +0.000 deg | +0.000 deg | 2.50 deg |
+| 50 ms | the accelerometer's data | -0.487 deg | +53.849 deg | 56.35 deg |
+| 200 ms | every stamp | +0.000 deg | +0.000 deg | 2.50 deg |
+| 200 ms | the accelerometer's data | -2.634 deg | +169.508 deg | 172.00 deg |
+```
+
+Each pair of rows is the same lag applied two ways, and the pair is the point: on every stamp the
+change is exactly zero at 10 ms, at 50 and at 200, because nothing in the arithmetic moved. On the
+accelerometer's data alone - the delay section's fault - the same lag costs the integral 9.9 degrees
+at 10 ms, 53.8 at 50 and 169.5 at 200. A table with only the first row would leave a reader thinking
+a lag is always free, which is why the second one is there.
+
+So the answer to the Limits' open question is a boundary rather than a number: a timestamp lag is not
+a fault in itself. It is a fault when it applies to one sensor and not the other, which is a delay,
+or when it varies, which is jitter, and both of those are priced above.
+
 ## A scale factor error, which the integral makes worse
 
 The Limits say there is no scale factor on these sensors. It is the one imperfection that behaves
@@ -800,7 +835,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 138 checks
+python3 tests/test_imulab.py     # 141 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

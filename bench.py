@@ -1025,6 +1025,56 @@ def corr_jitter_sweep(jitters=CORR_JITTERS, seeds=(0, 1, 2)) -> list[dict]:
     return rows
 
 
+#: the lag a timestamp is given, seconds. The same number is applied two ways - to every stamp, and
+#: to one sensor's data - and the two readings are what the section is for
+STAMP_LAGS = (0.01, 0.05, 0.2)
+
+
+def stamp_lag_rows(lags=STAMP_LAGS, seeds=(1, 2, 3)):
+    """A timestamp with a lag of its own, against the same lag on one sensor's data.
+
+    The Limits say what is still absent is "a timestamp with a lag of its own". It is here, and it
+    is the one timing fault in this file that costs nothing: the filter reads intervals, and a lag
+    shared by the whole stream leaves every interval exactly where it was. The same lag on the
+    accelerometer's data alone - the delay section's fault - is the other row of each pair, because
+    a table that showed only the first would leave a reader thinking a lag is always free.
+    """
+    traj = motion.TRAJECTORIES["tumble"]
+
+    def peaks(**kw):
+        out = []
+        for seed in seeds:
+            s = sensors.sample(traj, hz=HZ, seed=seed, **kw)
+            out.append((max(filters.run(s, kind="complementary", tau_s=1.0)),
+                        max(filters.run(s, kind="mahony", kp=2.0, ki=0.5))))
+        return out
+
+    clean = peaks()
+    rows = []
+    for lag in lags:
+        for label, kw in (("every stamp", {"stamp_lag_s": lag}),
+                          ("the accelerometer's data", {"accel_delay_s": lag})):
+            got = peaks(**kw)
+            rows.append({"lag_s": lag, "applied_to": label,
+                         "complementary_delta_deg": sum(g[0] - c[0] for g, c in zip(got, clean))
+                         / len(seeds),
+                         "mahony_delta_deg": sum(g[1] - c[1] for g, c in zip(got, clean))
+                         / len(seeds),
+                         "mahony_peak_deg": sum(g[1] for g in got) / len(seeds)})
+    return rows
+
+
+def stamp_lag_markdown(rows) -> str:
+    lines = ["| the lag | applied to | complementary, change | Mahony, change | Mahony peak |",
+             "| ---: | --- | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.0f ms | %s | %+.3f deg | %+.3f deg | %.2f deg |"
+                     % (1000.0 * r["lag_s"], r["applied_to"], r["complementary_delta_deg"],
+                        r["mahony_delta_deg"], r["mahony_peak_deg"]))
+    return "\n".join(lines)
+
+
+
 def corr_jitter_markdown(rows) -> str:
     lines = ["| interval stretch at the peak rate | complementary, change | Mahony, change |"
              " Mahony change, seed range |", "| ---: | ---: | ---: | ---: |"]

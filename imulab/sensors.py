@@ -81,7 +81,7 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
            misalignment_deg=(0.0, 0.0, 0.0), accel_delay_s=0.0, drop_prob=0.0,
            jitter_frac=0.0, accel_delay_jitter_s=0.0, gyro_calibration=None,
            misalignment_drift_dps=(0.0, 0.0, 0.0), jitter_correlated_frac=0.0,
-           jitter_omega_ref_rad_s=None, clock_scale=1.0):
+           jitter_omega_ref_rad_s=None, clock_scale=1.0, stamp_lag_s=0.0):
     """Sample a trajectory into the two sensor streams a filter sees."""
     rng = random.Random(seed)
     # the magnetometer gets its own stream: sharing one would shift every gyro and accelerometer draw
@@ -217,6 +217,15 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
         #: table in this repository is built from rows that are exactly what they were.
         for row in rows:
             row["dt"] = dt * clock
+    if stamp_lag_s:
+        #: a timestamp with a lag of its own: every sample is stamped ``stamp_lag_s`` later than it
+        #: was taken, and the measurements are untouched. The filter reads intervals, not stamps, and
+        #: a lag shared by the whole stream leaves every interval exactly where it was - which is why
+        #: this fault is priced as the one timing fault that costs nothing, and why the same lag on
+        #: one sensor's data (``accel_delay_s``) costs a great deal. The rows keep their own ``t``
+        #: otherwise, so no other table is touched.
+        for row in rows:
+            row["t"] = row["t"] + float(stamp_lag_s)
     out = {"hz": hz, "dt": dt, "rows": rows, "bias_dps": tuple(gyro_bias_dps)}
     if bias_trace:
         out["bias_trace_rad"] = bias_trace

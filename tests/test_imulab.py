@@ -435,6 +435,21 @@ check("and no block appears twice, which a replace_block that finds the first pa
       len(_blocks) == len(set(_blocks)) == len(bench.README_BLOCKS),
       (_blocks.count("errors"), len(_blocks)))
 
+
+# --- a timestamp with a lag of its own -----------------------------------------------------------
+# the Limits' last open timing fault: it is here, and it is free. Both halves are checked, because a
+# section that showed only the free half would be a check that cannot fail.
+_lag_rows = bench.stamp_lag_rows(lags=(0.05,), seeds=(1,))
+_stamp = [r for r in _lag_rows if r["applied_to"] == "every stamp"][0]
+_data = [r for r in _lag_rows if r["applied_to"] == "the accelerometer's data"][0]
+check("a lag shared by every stamp changes no estimate at all",
+      _stamp["complementary_delta_deg"] == 0.0 and _stamp["mahony_delta_deg"] == 0.0, _stamp)
+check("and the same lag on the accelerometer's data alone is the delay fault, and costs",
+      _data["mahony_delta_deg"] > 20.0, _data)
+check("the README quotes the stamp-lag table, which is the three-seed one it carries",
+      all(line in readme for line in bench.stamp_lag_markdown(bench.stamp_lag_rows()).splitlines()
+          if line.strip()), bench.stamp_lag_markdown(bench.stamp_lag_rows()).splitlines()[2:3])
+
 # the count check is the last thing in the file, so a check added anywhere above it is counted
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
