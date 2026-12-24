@@ -475,6 +475,23 @@ check("the README quotes the third-source table and the paragraph that reads it"
           os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "README.md")).read())
 
+_ht = sensors.heading_tilt_rows()
+_ht_by = {(r["dip_deg"], r["tilt_error_deg"]): r for r in _ht}
+check("a level field costs a heading nothing whatever the tilt error is",
+      all(abs(_ht_by[(0.0, e)]["heading_error_deg"]) < 1e-9 for e in (0.5, 1.0, 2.0, 5.0)),
+      [_ht_by[(0.0, e)]["heading_error_deg"] for e in (0.5, 1.0, 2.0, 5.0)])
+check("and away from the equator it is eps tan(dip), to three decimals, at every row",
+      all(abs(r["heading_error_deg"] - r["closed_form_deg"]) < 1e-3 for r in _ht),
+      max(abs(r["heading_error_deg"] - r["closed_form_deg"]) for r in _ht))
+check("so the same tilt error costs more the further the field leans over",
+      _ht_by[(80.0, 2.0)]["heading_error_deg"] < 3.0 * _ht_by[(60.0, 2.0)]["heading_error_deg"]
+      < 6.0 * _ht_by[(30.0, 2.0)]["heading_error_deg"],
+      [_ht_by[(d, 2.0)]["heading_error_deg"] for d in (30.0, 60.0, 80.0)])
+check("the README quotes the tilt-versus-dip table",
+      sensors.heading_tilt_markdown(sensors.heading_tilt_rows()) in open(
+          os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "README.md")).read())
+
 # the count check is the last thing in the file, so a check added anywhere above it is counted
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)

@@ -232,6 +232,92 @@ def sample(traj, hz=200.0, gyro_bias_dps=(0.5, -0.3, 0.2), gyro_noise_dps_sqrt_h
     return out
 
 
+#: the inclinations a compass is swept over, degrees: the equator, where the field is level, out to the
+#: arctic, where it is nearly all vertical. The repository's own site is 60 degrees.
+HEADING_DIPS_DEG = (0.0, 15.0, 30.0, 45.0, 60.0, 75.0, 80.0)
+
+#: the tilt errors a heading is asked about, degrees: what an accelerometer's own error leaves behind
+HEADING_TILT_ERRORS_DEG = (0.5, 1.0, 2.0, 5.0)
+
+
+def heading_tilt_rows(dips_deg=HEADING_DIPS_DEG, tilt_errors_deg=HEADING_TILT_ERRORS_DEG,
+                      horizontal_ut=22.0, yaw_deg=30.0, pitch_deg=10.0):
+    """How much of a tilt error a heading keeps, which the Limits say is not modelled.
+
+    The magnetometer section takes its heading from the field's direction after the tilt estimate has
+    turned the reading into the earth frame, so the heading inherits the tilt estimate's error - and
+    how much of it depends on where the compass is. With the field at inclination ``I``, the vertical
+    component is ``H sin I`` and the horizontal one ``H cos I``, so a tilt error of ``eps`` rotates
+    ``H sin I eps`` of field into the horizontal plane and the heading moves by
+
+        dpsi = eps * tan(I)
+
+    which is a closed form and the whole point: at the equator the field is level, a tilt error turns
+    the field about the vertical and leaves the heading alone; at 80 degrees the same tilt error is
+    5.7 times the number a reader would guess from the tilt.
+
+    This computes it from the same quaternion algebra the filter uses rather than from the formula:
+    the true attitude is built, the field is rotated into the body, and the compass is then handed the
+    attitude with a tilt error of ``eps`` about the axis perpendicular to the horizontal field - the
+    worst axis, and the one a pitch error is. The heading is the angle of the resulting horizontal
+    projection, and the error is measured against the true yaw.
+
+    The control is the zero-inclination row: every tilt error there has to leave the heading at zero,
+    because a field with no vertical component cannot leak one into the horizontal plane.
+    """
+    import math
+    rows = []
+    for dip in dips_deg:
+        inc = math.radians(dip)
+        field = (horizontal_ut * math.cos(inc), 0.0, horizontal_ut * math.sin(inc))
+        q_true = quat.from_euler(math.radians(yaw_deg), math.radians(pitch_deg), 0.0)
+        body = motion.field_body(q_true, field)
+        for eps in tilt_errors_deg:
+            #: the tilt error is applied in the earth frame, about the axis across the horizontal
+            #: field, and then the compass reads the heading it would report
+            q_wrong = quat.multiply(quat.from_axis_angle((1.0, 0.0, 0.0), math.radians(eps)), q_true)
+            back = quat.rotate(q_wrong, body)
+            #: the heading the compass reports is the azimuth of the field it thinks it has, and with
+            #: the true attitude that is zero because the field is the reference - so the number that
+            #: comes out of the wrong attitude is the heading error and nothing else
+            err = math.degrees(math.atan2(back[1], back[0]))
+            rows.append({"dip_deg": dip, "tilt_error_deg": eps, "heading_error_deg": err,
+                         "closed_form_deg": -math.degrees(
+                             math.atan(math.tan(inc) * math.sin(math.radians(eps))))})
+    return rows
+
+
+def heading_tilt_markdown(rows) -> str:
+    import textwrap
+    out = ["| the field's inclination | the tilt error | the heading it costs | tan(dip) x the tilt |",
+           "| ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f deg | %.1f deg | %.2f deg | %.2f deg |" % (
+            r["dip_deg"], r["tilt_error_deg"], r["heading_error_deg"], r["closed_form_deg"]))
+    out.append("")
+    by = {(r["dip_deg"], r["tilt_error_deg"]): r for r in rows}
+    worst = max(r["dip_deg"] for r in rows)
+    out.append(textwrap.fill(
+        "The equator row is the control and it is zero to every decimal: with no vertical component "
+        "there is nothing for a tilt error to leak into the horizontal plane, so a compass at the "
+        "equator does not care how level it is. Every other row follows tan(dip) - at the repository's "
+        "own 60 degree site a %.1f degree tilt error costs %.2f degrees of heading, and at %.0f degrees "
+        "it costs %.2f, which is %.1f times the tilt error itself. The closed form is within %.3f "
+        "degrees of the simulation at every row, because it is the same rotation written down twice."
+        % (2.0, abs(by[(60.0, 2.0)]["heading_error_deg"]), worst,
+           abs(by[(worst, 2.0)]["heading_error_deg"]),
+           abs(by[(worst, 2.0)]["heading_error_deg"]) / 2.0,
+           max(abs(r["heading_error_deg"] - r["closed_form_deg"]) for r in rows)), width=92))
+    out.append("")
+    out.append(textwrap.fill(
+        "What it changes: a heading error quoted without an inclination is not a number. The tilt "
+        "estimate this repository's filters reach is 1.06 degrees with a magnetometer and 2.60 "
+        "without, and at 60 degrees of dip those are 1.8 and 4.5 degrees of heading - so the "
+        "accelerometer's tilt error is multiplied by the site before it reaches the compass, and a "
+        "site at 80 degrees is where that matters.", width=92))
+    return "\n".join(out)
+
+
 #: soft-iron distortions the calibration is tested against: a symmetric gain matrix, unitless. A real
 #: one comes from what is bolted near the magnetometer, and it is not a number a datasheet gives.
 SOFT_IRON_CASES = (

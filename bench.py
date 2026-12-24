@@ -855,7 +855,8 @@ def misalignment_static_markdown(rows):
 README_BLOCKS = ("errors", "noise", "bias", "bias_estimate", "linear_accel", "accel_gate",
                  "gate_control", "hard_iron", "scale", "jitter", "drops", "delay", "corr_jitter",
                  "clock", "clock_closed", "delay_jitter", "skew", "soft_iron", "soft_iron_rotation",
-                 "misalignment", "misalignment_static", "mount_drift", "third_source")
+                 "misalignment", "misalignment_static", "mount_drift", "third_source",
+                 "heading_tilt")
 
 #: what ``replace_block`` was actually asked to write this run, so ``main`` can be checked against
 #: the list above rather than against its own intentions
@@ -929,6 +930,8 @@ def main():
     replace_block(README, "skew", skew_markdown(skew))
     soft = sensors.soft_iron_rows()
     soft_rot = sensors.soft_iron_rotation_rows()
+    htilt = sensors.heading_tilt_rows()
+    replace_block(README, "heading_tilt", sensors.heading_tilt_markdown(htilt))
     replace_block(README, "soft_iron", sensors.soft_iron_markdown(soft))
     replace_block(README, "soft_iron_rotation", sensors.soft_iron_rotation_markdown(soft_rot))
     mis = misalignment_case()

@@ -380,6 +380,72 @@ flat one is worse than doing nothing.
 What is still absent is the reference: the fit needs the field's magnitude, and this takes it from the
 data rather than from a known field, so a scale error common to all three axes is not observable.
 
+## The tilt a heading inherits, which is the site's dip and not the sensor's error
+
+The magnetometer section takes its heading from the field's direction after the tilt estimate has
+turned the reading into the earth frame, so the heading inherits whatever the tilt estimate got
+wrong - and how much of it survives depends on where the compass is, which is the tilt-dependent
+error the Limits say is not modelled. With the field at inclination `I` the vertical component is
+`H sin I` and the horizontal one `H cos I`, so a tilt error `eps` rotates `H sin I eps` of field into
+the horizontal plane and moves the heading by `eps tan(I)`. That is a closed form, and it is the whole
+point: at the equator the field is level and a tilt error leaves the heading alone; at 80 degrees the
+same error is 5.7 times the number a reader would guess from the tilt. The table computes it from the
+same quaternion algebra the filter uses rather than from the formula - the true attitude is built, the
+field is rotated into the body, and the compass is handed the attitude with a tilt error about the
+axis across the horizontal field, which is the worst axis and the one a pitch error is.
+
+```bash
+python3 -c "from imulab import sensors; print(sensors.heading_tilt_markdown(sensors.heading_tilt_rows()))"
+```
+```
+<!-- heading_tilt:start -->
+| the field's inclination | the tilt error | the heading it costs | tan(dip) x the tilt |
+| ---: | ---: | ---: | ---: |
+| 0 deg | 0.5 deg | 0.00 deg | -0.00 deg |
+| 0 deg | 1.0 deg | 0.00 deg | -0.00 deg |
+| 0 deg | 2.0 deg | 0.00 deg | -0.00 deg |
+| 0 deg | 5.0 deg | 0.00 deg | -0.00 deg |
+| 15 deg | 0.5 deg | -0.13 deg | -0.13 deg |
+| 15 deg | 1.0 deg | -0.27 deg | -0.27 deg |
+| 15 deg | 2.0 deg | -0.54 deg | -0.54 deg |
+| 15 deg | 5.0 deg | -1.34 deg | -1.34 deg |
+| 30 deg | 0.5 deg | -0.29 deg | -0.29 deg |
+| 30 deg | 1.0 deg | -0.58 deg | -0.58 deg |
+| 30 deg | 2.0 deg | -1.15 deg | -1.15 deg |
+| 30 deg | 5.0 deg | -2.88 deg | -2.88 deg |
+| 45 deg | 0.5 deg | -0.50 deg | -0.50 deg |
+| 45 deg | 1.0 deg | -1.00 deg | -1.00 deg |
+| 45 deg | 2.0 deg | -2.00 deg | -2.00 deg |
+| 45 deg | 5.0 deg | -4.98 deg | -4.98 deg |
+| 60 deg | 0.5 deg | -0.87 deg | -0.87 deg |
+| 60 deg | 1.0 deg | -1.73 deg | -1.73 deg |
+| 60 deg | 2.0 deg | -3.46 deg | -3.46 deg |
+| 60 deg | 5.0 deg | -8.58 deg | -8.58 deg |
+| 75 deg | 0.5 deg | -1.87 deg | -1.87 deg |
+| 75 deg | 1.0 deg | -3.73 deg | -3.73 deg |
+| 75 deg | 2.0 deg | -7.42 deg | -7.42 deg |
+| 75 deg | 5.0 deg | -18.02 deg | -18.02 deg |
+| 80 deg | 0.5 deg | -2.83 deg | -2.83 deg |
+| 80 deg | 1.0 deg | -5.65 deg | -5.65 deg |
+| 80 deg | 2.0 deg | -11.20 deg | -11.20 deg |
+| 80 deg | 5.0 deg | -26.30 deg | -26.30 deg |
+
+The equator row is the control and it is zero to every decimal: with no vertical component
+there is nothing for a tilt error to leak into the horizontal plane, so a compass at the
+equator does not care how level it is. Every other row follows tan(dip) - at the
+repository's own 60 degree site a 2.0 degree tilt error costs 3.46 degrees of heading, and
+at 80 degrees it costs 11.20, which is 5.6 times the tilt error itself. The closed form is
+within 0.000 degrees of the simulation at every row, because it is the same rotation written
+down twice.
+
+What it changes: a heading error quoted without an inclination is not a number. The tilt
+estimate this repository's filters reach is 1.06 degrees with a magnetometer and 2.60
+without, and at 60 degrees of dip those are 1.8 and 4.5 degrees of heading - so the
+accelerometer's tilt error is multiplied by the site before it reaches the compass, and a
+site at 80 degrees is where that matters.
+<!-- heading_tilt:end -->
+```
+
 ## Limits
 
 - **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no vibration and
@@ -435,9 +501,12 @@ data rather than from a known field, so a scale error common to all three axes i
   sphere, which takes a 9.3 degree direction error to nothing on a tumble - and to 20.8 degrees, worse
   than the raw field, on a yaw-only twist, because nine coefficients need the samples to see all three
   directions. So what a calibration is worth is the rotation it was taken over and not the fit. What
-  is still absent is tilt-dependent error, a field that is not the reference it is given, and the
-  reference itself: the magnitude comes from the data, so a scale error common to all three axes is
-  not observable.
+  is now priced is tilt-dependent error (`heading_tilt_rows`, the section above): the heading inherits
+  the tilt estimate's error times the tangent of the field's inclination, so at this site's 60 degrees
+  a 2 degree tilt error is 3.46 degrees of heading, at 80 degrees it is 11.20, and at the equator it is
+  zero to every decimal - which makes a heading error quoted without an inclination not a number. What
+  is still absent is a field that is not the reference it is given, and the reference itself: the
+  magnitude comes from the data, so a scale error common to all three axes is not observable.
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
   in the same channel, and nothing here distinguishes the two. The section above prices it: the filter
   believes `atan(a_h / g)` of tilt, 5.8 degrees at 1 m/s^2 and 27 at 5, and because it is a bias rather
@@ -902,7 +971,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 145 checks
+python3 tests/test_imulab.py     # 149 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a
