@@ -471,3 +471,79 @@ def soft_iron_rotation_markdown(rows) -> str:
         out.append("| %s | %.1f deg | %.2f deg | %.1f uT off |" % (
             r["rotation"], r["median_before_deg"], r["median_after_deg"], r["offset_error_ut"]))
     return "\n".join(out)
+
+
+#: the field's magnitude the disturbance detector compares against, uT - a supplied reference, which
+#: is the point of the section: a detector is only as good as the number it was handed
+FIELD_REFERENCE_UT = 50.0
+
+#: how far the measured magnitude may sit from the reference before the reading is called disturbed
+DETECTOR_THRESHOLDS = (0.03, 0.05, 0.10)
+
+#: the reference's own error, and the distortion a real field might carry, both as fractions
+REFERENCE_ERRORS = (0.0, 0.02, 0.05, 0.10)
+FIELD_DISTORTIONS = (-0.20, -0.10, -0.05, 0.0, 0.05, 0.10, 0.20)
+
+
+def detector_ratio(distortion: float, reference_error: float) -> float:
+    """What a magnitude detector reads when the field is distorted and the reference is wrong.
+
+    The field is ``(1 + distortion)`` of the true one and the reference is ``(1 + reference_error)`` of
+    it, so the ratio the detector forms is ``(1 + k) / (1 + r) - 1``. Written out because it is the
+    whole section: the reference's error does not multiply the detector's reading, it *shifts* it, and
+    a distortion equal to the reference error reads as no distortion at all.
+    """
+    if distortion <= -1.0 or reference_error <= -1.0:
+        raise ValueError("a field cannot be all of nothing")
+    return (1.0 + distortion) / (1.0 + reference_error) - 1.0
+
+
+def detector_flags(distortion: float, reference_error: float, threshold: float) -> bool:
+    """Whether a detector with that threshold calls the reading disturbed."""
+    if threshold <= 0.0:
+        raise ValueError("a threshold is positive")
+    #: inclusive: a detector that flags at its threshold makes the blind band the open interval the
+    #: table prints, and a reading exactly on the threshold is not a place to hang a claim
+    return abs(detector_ratio(distortion, reference_error)) >= threshold
+
+
+def reference_error_rows(distortions=FIELD_DISTORTIONS, reference_errors=REFERENCE_ERRORS,
+                         threshold: float = 0.05) -> list:
+    """The detector's blind band, one row per reference error.
+
+    The band is where a real distortion goes unflagged: ``r - t < k < r + t``. At a correct reference
+    it is the threshold, as designed; a reference that is ``r`` high moves the whole band by ``r``, so
+    a distortion on the reference's side of the truth is invisible and the same distortion against it
+    is not.
+    """
+    rows = []
+    for r in reference_errors:
+        missed = [k for k in distortions if not detector_flags(k, r, threshold)]
+        rows.append({"reference_error": r, "threshold": threshold,
+                     "band_low": r - threshold, "band_high": r + threshold,
+                     "missed": missed,
+                     "missed_pct": [100.0 * k for k in missed],
+                     "reads_clean_at": r})
+    return rows
+
+
+def reference_error_markdown(rows) -> str:
+    import textwrap
+    out = ["| reference error | the detector's blind band | real distortions it calls clean |",
+           "| ---: | ---: | --- |"]
+    for r in rows:
+        band = "%.0f%% to %.0f%%" % (100.0 * r["band_low"], 100.0 * r["band_high"])
+        missed = ", ".join("%+.0f%%" % v for v in r["missed_pct"]) or "none"
+        out.append("| %.0f%% | %s | %s |" % (100.0 * r["reference_error"], band, missed))
+    out.append("")
+    worst = rows[-1]
+    out.append(textwrap.fill(
+        "The reference's error does not scale the detector's reading, it shifts it: the blind band is "
+        "the threshold moved by the reference's own error, %.0f%% to %.0f%% at a %.0f%% reference with "
+        "a %.0f%% threshold. The sharp case is the middle of that band - a field distorted by exactly "
+        "the reference's error reads as perfect, because the two errors cancel in the ratio. So a "
+        "detector built on a supplied magnitude cannot see a distortion of the size that magnitude is "
+        "wrong by, and a reference quoted to two figures is a detector quoted to two figures."
+        % (100.0 * worst["band_low"], 100.0 * worst["band_high"],
+           100.0 * worst["reference_error"], 100.0 * worst["threshold"]), width=92))
+    return "\n".join(out)

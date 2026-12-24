@@ -492,6 +492,24 @@ check("the README quotes the tilt-versus-dip table",
           os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "README.md")).read())
 
+# --- the reference the detector is handed --------------------------------------------------
+_ref = sensors.reference_error_rows()
+check("a correct reference makes the blind band exactly the threshold",
+      abs(_ref[0]["band_low"] + _ref[0]["threshold"]) < 1e-12
+      and abs(_ref[0]["band_high"] - _ref[0]["threshold"]) < 1e-12, _ref[0])
+check("the reference's error shifts the band by its own size and does not scale it",
+      all(abs(r["band_high"] - r["band_low"] - 2.0 * r["threshold"]) < 1e-12 for r in _ref),
+      [(r["reference_error"], r["band_low"], r["band_high"]) for r in _ref])
+check("a distortion equal to the reference's error reads as no distortion at all",
+      all(abs(sensors.detector_ratio(r, r)) < 1e-15 for r in (0.02, 0.05, 0.10)))
+check("a distortion inside the band is unflagged and one outside it is flagged, at every reference",
+      all(all((not sensors.detector_flags(k, r["reference_error"], r["threshold"]))
+              == (r["band_low"] < k < r["band_high"])
+              for k in sensors.FIELD_DISTORTIONS if abs(k - r["band_low"]) > 1e-9
+              and abs(k - r["band_high"]) > 1e-9) for r in _ref))
+check("the README quotes the reference-error table and the paragraph that reads it",
+      sensors.reference_error_markdown(_ref) in readme)
+
 # the count check is the last thing in the file, so a check added anywhere above it is counted
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)

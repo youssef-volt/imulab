@@ -446,6 +446,45 @@ site at 80 degrees is where that matters.
 <!-- heading_tilt:end -->
 ```
 
+## The reference the detector is handed
+
+The Limits end on the one thing a magnetometer cannot calibrate by itself: the magnitude. A scale
+error common to all three axes moves the field's size and leaves its direction alone, so an ellipsoid
+fit cannot see it - and every disturbance detector there is works by comparing the measured magnitude
+against a reference it was supplied. The reference is the assumption, and this is what it is worth.
+
+The arithmetic is one line. The field is ``(1 + k)`` of the true one, the reference is ``(1 + r)`` of
+it, and the detector forms ``(1 + k) / (1 + r) - 1``. The reference's error does not scale that
+reading, it shifts it: the blind band - the distortions a detector calls clean - is the threshold
+moved by ``r``, ``r - t`` to ``r + t``.
+
+```sh
+python3 -c "from imulab import sensors as S; print(S.reference_error_markdown(S.reference_error_rows()))"
+```
+
+<!-- reference_error:start -->
+| reference error | the detector's blind band | real distortions it calls clean |
+| ---: | ---: | --- |
+| 0% | -5% to 5% | +0% |
+| 2% | -3% to 7% | +0%, +5% |
+| 5% | 0% to 10% | +0%, +5%, +10% |
+| 10% | 5% to 15% | +5%, +10% |
+
+The reference's error does not scale the detector's reading, it shifts it: the blind band is
+the threshold moved by the reference's own error, 5% to 15% at a 10% reference with a 5%
+threshold. The sharp case is the middle of that band - a field distorted by exactly the
+reference's error reads as perfect, because the two errors cancel in the ratio. So a
+detector built on a supplied magnitude cannot see a distortion of the size that magnitude is
+wrong by, and a reference quoted to two figures is a detector quoted to two figures.
+<!-- reference_error:end -->
+
+The sharp case is the middle of the band: a field distorted by exactly the reference's error reads as
+perfect, because the two cancel in the ratio. A detector built on a supplied magnitude therefore
+cannot see a distortion of the size that magnitude is wrong by, and a reference quoted to two figures
+is a detector quoted to two figures. The boundary is inclusive here - a reading exactly on the
+threshold flags - so the band printed above is the open interval it says it is rather than a row that
+depends on which way the last bit of the division fell.
+
 ## Limits
 
 - **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no vibration and
@@ -505,8 +544,12 @@ site at 80 degrees is where that matters.
   the tilt estimate's error times the tangent of the field's inclination, so at this site's 60 degrees
   a 2 degree tilt error is 3.46 degrees of heading, at 80 degrees it is 11.20, and at the equator it is
   zero to every decimal - which makes a heading error quoted without an inclination not a number. What
-  is still absent is a field that is not the reference it is given, and the reference itself: the
-  magnitude comes from the data, so a scale error common to all three axes is not observable.
+  The reference itself is in now (`reference_error_rows`, the section below): a detector compares the
+  measured magnitude against a supplied one, and the reference's own error shifts the blind band by
+  its own size - at a 10% reference with a 5% threshold, distortions from 5% to 15% go unflagged, and
+  a distortion equal to the reference's error reads as perfect. What is still absent is a field that
+  is not the reference it is given at all: a site whose field differs in direction, not only in size,
+  is a declination question and not a magnitude one, and it is not modelled.
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
   in the same channel, and nothing here distinguishes the two. The section above prices it: the filter
   believes `atan(a_h / g)` of tilt, 5.8 degrees at 1 m/s^2 and 27 at 5, and because it is a bias rather
@@ -971,7 +1014,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 149 checks
+python3 tests/test_imulab.py     # 154 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a
