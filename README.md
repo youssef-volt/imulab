@@ -485,6 +485,39 @@ is a detector quoted to two figures. The boundary is inclusive here - a reading 
 threshold flags - so the band printed above is the open interval it says it is rather than a row that
 depends on which way the last bit of the division fell.
 
+## A reference pointing the wrong way
+
+The magnitude is not the only thing a reference can get wrong. Its direction is a separate error, and
+it behaves in the opposite way to everything else in this file: a declination error is a rotation about
+the vertical, so it moves every heading by exactly its own angle and leaves the field's magnitude and
+inclination untouched. Nothing the magnetometer can measure about itself changes.
+
+```sh
+python3 -c "from imulab import sensors as S; print(S.declination_markdown(S.declination_rows()))"
+```
+
+<!-- declination:start -->
+| the field's inclination | the tilt | 1 deg | 5 deg | 15 deg |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 deg | 0 deg | 1.000 deg | 5.000 deg | 15.000 deg |
+| 0 deg | 10 deg | 1.000 deg | 5.000 deg | 15.000 deg |
+| 0 deg | 30 deg | 1.000 deg | 5.000 deg | 15.000 deg |
+| 60 deg | 0 deg | 1.000 deg | 5.000 deg | 15.000 deg |
+| 60 deg | 10 deg | 1.000 deg | 5.000 deg | 15.000 deg |
+| 60 deg | 30 deg | 1.000 deg | 5.000 deg | 15.000 deg |
+
+Every column is constant down the table, to the last bit: the error is the rotation and
+nothing else, so a one degree wrong reference is one degree of heading at the equator and at
+sixty degrees of inclination, level or tilted thirty degrees - the spread within a column is
+1.8e-14 degrees. The field the compass sees keeps its magnitude (22.000000 uT, one value
+across every row) and its inclination (within 7.1e-15 degrees of the one it was given),
+which is why no consistency test on the reading can find this: there is nothing in the
+reading to find. It is the opposite of the tilt error two sections above, whose heading cost
+is tan(dip) times the error and is zero at the equator - so a constant row here is the
+physics and not a broken control, and the way to catch a declination error is a known
+heading, not a cleverer filter.
+<!-- declination:end -->
+
 ## Limits
 
 - **Synthetic sensors, no hardware.** The noise is white and Gaussian, and there is no vibration and
@@ -549,7 +582,10 @@ depends on which way the last bit of the division fell.
   its own size - at a 10% reference with a 5% threshold, distortions from 5% to 15% go unflagged, and
   a distortion equal to the reference's error reads as perfect. What is still absent is a field that
   is not the reference it is given at all: a site whose field differs in direction, not only in size,
-  is a declination question and not a magnitude one, and it is not modelled.
+  is a declination question and not a magnitude one, and it is priced in the section above
+  (`declination_rows`): a reference pointing the wrong way costs exactly its own angle at every tilt
+  and every inclination, with the field's magnitude and dip unchanged, so nothing in the reading can
+  reveal it - only a known heading can.
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
   in the same channel, and nothing here distinguishes the two. The section above prices it: the filter
   believes `atan(a_h / g)` of tilt, 5.8 degrees at 1 m/s^2 and 27 at 5, and because it is a bias rather
@@ -1014,7 +1050,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 154 checks
+python3 tests/test_imulab.py     # 158 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a

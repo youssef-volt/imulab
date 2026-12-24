@@ -510,6 +510,24 @@ check("a distortion inside the band is unflagged and one outside it is flagged, 
 check("the README quotes the reference-error table and the paragraph that reads it",
       sensors.reference_error_markdown(_ref) in readme)
 
+# --- a reference pointing the wrong way -----------------------------------------------------
+_dec = sensors.declination_rows()
+check("a wrong reference direction costs exactly its own angle, at every tilt and every dip",
+      max(abs(r["heading_error_deg"] - r["declination_error_deg"]) for r in _dec) < 1e-9,
+      max(abs(r["heading_error_deg"] - r["declination_error_deg"]) for r in _dec))
+check("and it leaves the field's magnitude and inclination exactly where they were",
+      len({round(r["magnitude_ut"], 9) for r in _dec}) == 1
+      and max(abs(r["dip_seen_deg"] - r["dip_deg"]) for r in _dec) < 1e-9)
+#: the contrast with the tilt error, which is the point of the section: that one is zero at the
+#: equator and grows with the inclination, and this one does not move at all
+_tilt = sensors.heading_tilt_rows(dips_deg=(0.0, 60.0), tilt_errors_deg=(5.0,))
+check("the tilt error's cost depends on the inclination where the declination error's does not",
+      abs([r for r in _tilt if r["dip_deg"] == 0.0][0]["heading_error_deg"]) < 1e-9
+      and abs([r for r in _tilt if r["dip_deg"] == 60.0][0]["heading_error_deg"]) > 5.0,
+      [(r["dip_deg"], r["heading_error_deg"]) for r in _tilt])
+check("the README quotes the declination table and the paragraph that reads it",
+      sensors.declination_markdown(_dec) in readme)
+
 # the count check is the last thing in the file, so a check added anywhere above it is counted
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)

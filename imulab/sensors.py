@@ -547,3 +547,78 @@ def reference_error_markdown(rows) -> str:
         % (100.0 * worst["band_low"], 100.0 * worst["band_high"],
            100.0 * worst["reference_error"], 100.0 * worst["threshold"]), width=92))
     return "\n".join(out)
+
+
+#: how far a reference's direction can be wrong, degrees - a declination taken from a model for the
+#: wrong place or the wrong year, and the two tilts and inclinations it has to be checked against
+DECLINATION_ERRORS_DEG = (1.0, 5.0, 15.0)
+DECLINATION_TILTS_DEG = (0.0, 10.0, 30.0)
+DECLINATION_DIPS_DEG = (0.0, 60.0)
+
+
+def declination_rows(errors_deg=DECLINATION_ERRORS_DEG, tilts_deg=DECLINATION_TILTS_DEG,
+                     dips_deg=DECLINATION_DIPS_DEG, horizontal_ut: float = 22.0,
+                     yaw_deg: float = 30.0) -> list:
+    """What a wrong reference direction costs a heading, at every tilt and inclination.
+
+    A declination error is a rotation about the vertical, and that is the whole of it: the field's
+    magnitude and its inclination are unchanged, so nothing the magnetometer can measure about itself
+    moves, and every heading is offset by the same angle. The table is therefore constant in the tilt
+    and the dip - which is the opposite of what a constant row means everywhere else in this file. The
+    tilt error's heading cost is ``eps tan(I)`` and depends on where the compass is; this one does not
+    depend on anything, and that is the difference between a reference that is rotated and an attitude
+    that is wrong.
+
+    The check is that it holds to the last bit at every tilt and every dip: if a rotation about the
+    vertical produced anything else, it would not be a rotation about the vertical.
+    """
+    rows = []
+    for dip in dips_deg:
+        inc = math.radians(dip)
+        for tilt in tilts_deg:
+            q_true = quat.from_euler(math.radians(yaw_deg), math.radians(tilt), 0.0)
+            for err in errors_deg:
+                #: the field the compass sees is the true one rotated by the error about the vertical
+                rot = math.radians(err)
+                field = (horizontal_ut * math.cos(inc) * math.cos(rot),
+                         horizontal_ut * math.cos(inc) * math.sin(rot),
+                         horizontal_ut * math.sin(inc))
+                body = motion.field_body(q_true, field)
+                back = quat.rotate(q_true, body)
+                heading = math.degrees(math.atan2(back[1], back[0]))
+                rows.append({"dip_deg": dip, "tilt_deg": tilt, "declination_error_deg": err,
+                             "heading_error_deg": heading,
+                             "magnitude_ut": math.sqrt(sum(c * c for c in back)),
+                             "dip_seen_deg": math.degrees(
+                                 math.asin(back[2] / math.sqrt(sum(c * c for c in back))))})
+    return rows
+
+
+def declination_markdown(rows) -> str:
+    import textwrap
+    errors = sorted({r["declination_error_deg"] for r in rows})
+    pairs = sorted({(r["dip_deg"], r["tilt_deg"]) for r in rows})
+    by = {(r["dip_deg"], r["tilt_deg"], r["declination_error_deg"]): r for r in rows}
+    out = ["| the field's inclination | the tilt | " + " | ".join("%.0f deg" % e for e in errors) + " |",
+           "| ---: | ---: | " + " | ".join("---:" for _ in errors) + " |"]
+    for dip, tilt in pairs:
+        cells = ["%.3f deg" % by[(dip, tilt, e)]["heading_error_deg"] for e in errors]
+        out.append("| %.0f deg | %.0f deg | " % (dip, tilt) + " | ".join(cells) + " |")
+    out.append("")
+    spread = max(max(r["heading_error_deg"] for r in rows if r["declination_error_deg"] == e)
+                 - min(r["heading_error_deg"] for r in rows if r["declination_error_deg"] == e)
+                 for e in errors)
+    magnitudes = {round(r["magnitude_ut"], 9) for r in rows}
+    dip_err = max(abs(r["dip_seen_deg"] - r["dip_deg"]) for r in rows)
+    out.append(textwrap.fill(
+        "Every column is constant down the table, to the last bit: the error is the rotation and nothing "
+        "else, so a one degree wrong reference is one degree of heading at the equator and at sixty "
+        "degrees of inclination, level or tilted thirty degrees - the spread within a column is %.1e "
+        "degrees. The field the compass sees keeps its magnitude (%.6f uT, one value across every row) "
+        "and its inclination (within %.1e degrees of the one it was given), which is why no consistency "
+        "test on the reading can find this: there is nothing in the reading to find. It is the opposite "
+        "of the tilt error two sections above, whose heading cost is tan(dip) times the error and is "
+        "zero at the equator - so a constant row here is the physics and not a broken control, and the "
+        "way to catch a declination error is a known heading, not a cleverer filter." % (
+            spread, magnitudes.pop(), dip_err), width=92))
+    return chr(10).join(out)

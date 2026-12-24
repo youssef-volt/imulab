@@ -856,7 +856,7 @@ README_BLOCKS = ("errors", "noise", "bias", "bias_estimate", "linear_accel", "ac
                  "gate_control", "hard_iron", "scale", "jitter", "drops", "delay", "corr_jitter",
                  "clock", "clock_closed", "delay_jitter", "skew", "soft_iron", "soft_iron_rotation",
                  "misalignment", "misalignment_static", "mount_drift", "third_source",
-                 "heading_tilt", "reference_error")
+                 "heading_tilt", "reference_error", "declination")
 
 #: what ``replace_block`` was actually asked to write this run, so ``main`` can be checked against
 #: the list above rather than against its own intentions
@@ -934,6 +934,8 @@ def main():
     replace_block(README, "heading_tilt", sensors.heading_tilt_markdown(htilt))
     ref = sensors.reference_error_rows()
     replace_block(README, "reference_error", sensors.reference_error_markdown(ref))
+    dec = sensors.declination_rows()
+    replace_block(README, "declination", sensors.declination_markdown(dec))
     replace_block(README, "soft_iron", sensors.soft_iron_markdown(soft))
     replace_block(README, "soft_iron_rotation", sensors.soft_iron_rotation_markdown(soft_rot))
     mis = misalignment_case()
@@ -966,7 +968,9 @@ def main():
         "<h2>A clock that is simply wrong</h2>" + _table(clock_markdown(clock)) +
         _table(clock_closed_markdown(closed)) +
         "<h2>The reference the detector is handed</h2>" +
-        _table(sensors.reference_error_markdown(ref)))
+        _table(sensors.reference_error_markdown(ref)) +
+        "<h2>A reference pointing the wrong way</h2>" +
+        _table(sensors.declination_markdown(dec)))
     for r in errors:
         print("%-8s %-28s rms %6.2f  max %6.2f" % (
             r["trajectory"], r["estimator"], r["rms_deg"], r["max_deg"]))
