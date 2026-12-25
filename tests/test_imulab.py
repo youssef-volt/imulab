@@ -528,6 +528,34 @@ check("the tilt error's cost depends on the inclination where the declination er
 check("the README quotes the declination table and the paragraph that reads it",
       sensors.declination_markdown(_dec) in readme)
 
+# --- the matrix the accelerometer did not need ---------------------------------------------
+_askew = bench.accel_skew_rows()
+_skew_rows = bench.skew_case()
+check("the zero-skew row is the clean run, and the skew table's own first row",
+      abs(_askew[0]["complementary_max_deg"] - _skew_rows[0]["complementary_max_deg"]) < 1e-12
+      and abs(_askew[0]["no_integral_max_deg"] - _skew_rows[0]["no_integral_max_deg"]) < 1e-12
+      and abs(_askew[0]["integral_max_deg"] - _skew_rows[0]["integral_max_deg"]) < 1e-12,
+      _askew[0])
+check("the gyro column is the skew table's integral column, row for row",
+      all(abs(a["gyro_skew_integral_deg"] - b["integral_max_deg"]) < 1e-9
+          for a, b in zip(_askew, _skew_rows)),
+      [(a["skew_deg"], a["gyro_skew_integral_deg"], b["integral_max_deg"])
+       for a, b in zip(_askew, _skew_rows)])
+check("one degree of accelerometer skew takes the integral's advantage away and two reverse it",
+      _askew[1]["integral_max_deg"] > _askew[1]["no_integral_max_deg"] - 0.5
+      and _askew[2]["integral_max_deg"] > _askew[2]["no_integral_max_deg"],
+      [(r["skew_deg"], r["integral_max_deg"], r["no_integral_max_deg"]) for r in _askew])
+check("from two degrees up the accelerometer's half of a shared matrix costs more than the gyro's",
+      all(r["integral_max_deg"] > r["gyro_skew_integral_deg"] for r in _askew[2:])
+      and _askew[1]["integral_max_deg"] < _askew[1]["gyro_skew_integral_deg"],
+      [(r["skew_deg"], r["integral_max_deg"], r["gyro_skew_integral_deg"]) for r in _askew])
+check("the estimators without an integral move less than the one with it, at every skew",
+      all(abs(r["complementary_max_deg"] - _askew[0]["complementary_max_deg"])
+          < abs(r["integral_max_deg"] - _askew[0]["integral_max_deg"]) for r in _askew[1:]),
+      [(r["skew_deg"], r["complementary_max_deg"], r["integral_max_deg"]) for r in _askew])
+check("the README quotes the accelerometer-skew table and the paragraphs that read it",
+      bench.accel_skew_markdown(_askew) in readme)
+
 # the count check is the last thing in the file, so a check added anywhere above it is counted
 check("the README states the number of checks this file actually runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)

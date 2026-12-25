@@ -920,6 +920,48 @@
       "rotation_only_integral_deg": 34.88382812435446
     }
   ],
+  "accel_skew": [
+    {
+      "skew_deg": 0.0,
+      "complementary_max_deg": 6.118981410410355,
+      "no_integral_max_deg": 6.095540889023278,
+      "integral_max_deg": 2.132200404405826,
+      "gyro_skew_integral_deg": 2.132200404405826,
+      "gyro_skew_complementary_deg": 6.118981410410355,
+      "gyro_skew_no_integral_deg": 6.095540889023278,
+      "integral_cost_deg": -3.963340484617452
+    },
+    {
+      "skew_deg": 1.0,
+      "complementary_max_deg": 6.518283207824547,
+      "no_integral_max_deg": 6.452615643471794,
+      "integral_max_deg": 6.1283684281451185,
+      "gyro_skew_integral_deg": 6.441763788479881,
+      "gyro_skew_complementary_deg": 6.132024756410023,
+      "gyro_skew_no_integral_deg": 6.110405454091453,
+      "integral_cost_deg": -0.32424721532667533
+    },
+    {
+      "skew_deg": 2.0,
+      "complementary_max_deg": 7.140159793195877,
+      "no_integral_max_deg": 7.067629575703804,
+      "integral_max_deg": 13.419683699039231,
+      "gyro_skew_integral_deg": 12.246381183715926,
+      "gyro_skew_complementary_deg": 6.147399419085937,
+      "gyro_skew_no_integral_deg": 6.12788356901783,
+      "integral_cost_deg": 6.352054123335427
+    },
+    {
+      "skew_deg": 5.0,
+      "complementary_max_deg": 9.787019872228617,
+      "no_integral_max_deg": 9.777472018819283,
+      "integral_max_deg": 38.88733438272499,
+      "gyro_skew_integral_deg": 29.675490434080306,
+      "gyro_skew_complementary_deg": 6.208449288053847,
+      "gyro_skew_no_integral_deg": 6.18894940150231,
+      "integral_cost_deg": 29.109862363905705
+    }
+  ],
   "misalignment": [
     {
       "misalignment_deg": 0.0,

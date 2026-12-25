@@ -674,6 +674,104 @@ def skew_markdown(rows):
     return "\n".join(lines)
 
 
+#: the skew the block's single calibration matrix puts on the accelerometer when it is applied to it.
+#: The Limits say the calibration model has no matrix per sensor; this is what applying the gyro's
+#: matrix to the accelerometer costs, and the accelerometer is the sensor that has its own.
+ACCEL_SKEWS = (0.0, 1.0, 2.0, 5.0)
+
+
+def _skewed_accel(stream, matrix):
+    """The same sample stream with the calibration matrix applied to the accelerometer's reading."""
+    out = dict(stream)
+    out["rows"] = [dict(r, accel=sensors._apply(matrix, r["accel"])) for r in stream["rows"]]
+    return out
+
+
+def accel_skew_rows(skews_deg=ACCEL_SKEWS, traj_name="tumble"):
+    """A block calibrated with one matrix, which is the one the accelerometer did not need.
+
+    The Limits say the calibration model has no separate matrix per sensor, and the section above
+    prices the gyro's half. This is the other half: the accelerometer's axes are its own, so applying
+    the block's matrix to its reading puts a skew on the gravity it reports. That error is a
+    distortion in the body frame and not a bias in the gyro's frame, so the platform's own rotation
+    turns it while the estimator watches, and an integral that learns a bias has nothing to learn it
+    from. The zero-skew row is the control: it has to be the clean run, and the gyro column has to be
+    the table above's.
+    """
+    traj = motion.TRAJECTORIES[traj_name]
+    base = sensors.sample(traj, hz=HZ)
+    rows = []
+    for sk in skews_deg:
+        m = sensors.calibration_matrix(skew_deg=(sk, sk, sk))
+        s = _skewed_accel(base, m) if sk else base
+        comp = filters.summarise(filters.run(s, kind="complementary", tau_s=1.0))["max_deg"]
+        noint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.0))["max_deg"]
+        withint = filters.summarise(filters.run(s, kind="mahony", kp=2.0, ki=0.5))["max_deg"]
+        s_gyro = sensors.sample(traj, hz=HZ, gyro_calibration=m)
+        gyro = filters.summarise(filters.run(s_gyro, kind="mahony", kp=2.0, ki=0.5))["max_deg"]
+        gyro_comp = filters.summarise(filters.run(s_gyro, kind="complementary", tau_s=1.0))["max_deg"]
+        gyro_noint = filters.summarise(filters.run(s_gyro, kind="mahony", kp=2.0, ki=0.0))["max_deg"]
+        rows.append({"skew_deg": sk, "complementary_max_deg": comp,
+                     "no_integral_max_deg": noint, "integral_max_deg": withint,
+                     "gyro_skew_integral_deg": gyro, "gyro_skew_complementary_deg": gyro_comp,
+                     "gyro_skew_no_integral_deg": gyro_noint,
+                     "integral_cost_deg": withint - noint})
+    return rows
+
+
+def accel_skew_markdown(rows) -> str:
+    import textwrap
+    lines = ["| the block's skew, on the accelerometer | complementary, max tilt error "
+             "| Mahony without the integral | Mahony with it | the same skew on the gyro, with the integral "
+             "| what the integral costs |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.1f deg | %.2f deg | %.2f deg | %.2f deg | %.2f deg | %+.2f deg |" % (
+            r["skew_deg"], r["complementary_max_deg"], r["no_integral_max_deg"],
+            r["integral_max_deg"], r["gyro_skew_integral_deg"], r["integral_cost_deg"]))
+    lines.append("")
+    first, last = rows[0], rows[-1]
+    turn = [r for r in rows if r["integral_cost_deg"] > 0.0][0]
+    gyro_comp = [r["gyro_skew_complementary_deg"] for r in rows]
+    gyro_noint = [r["gyro_skew_no_integral_deg"] for r in rows]
+    lines.append(textwrap.fill(
+        "The zero row is the control and it is the clean run: %.2f degrees on the complementary filter, "
+        "%.2f on Mahony without its integral and %.2f with it, which is the table above's own first row. "
+        "One degree of the block's skew on the accelerometer takes that advantage away - %.2f against "
+        "%.2f - and two degrees reverses it, %.2f against %.2f, so the estimator that beats the others "
+        "on a gyro bias is the one a distorted gravity reference ruins. At %.1f degrees it is %.2f "
+        "against %.2f." % (
+            first["complementary_max_deg"], first["no_integral_max_deg"], first["integral_max_deg"],
+            [r for r in rows if r["skew_deg"] == 1.0][0]["integral_max_deg"],
+            [r for r in rows if r["skew_deg"] == 1.0][0]["no_integral_max_deg"],
+            turn["integral_max_deg"], turn["no_integral_max_deg"],
+            last["skew_deg"], last["integral_max_deg"], last["no_integral_max_deg"]), width=92))
+    lines.append("")
+    lines.append(textwrap.fill(
+        "The two halves of a block calibration do not fail the same way, and the half a shared matrix "
+        "leaves out is the dearer one. A skew on the gyro is a stretch of the rate: the estimators that "
+        "level on the accelerometer barely move - %.2f and %.2f at %.1f degrees against the clean "
+        "%.2f and %.2f - and the integral pays for it, %.2f, because it learns a bias from a rate that "
+        "is wrong in a way no bias absorbs. A skew on the accelerometer is a distortion of the reference "
+        "itself: everything moves (%.2f and %.2f at the same %.1f degrees) and the integral moves "
+        "furthest, %.2f, because it integrates an error the platform's own rotation keeps turning into a "
+        "bias that is not there. Which half is dearer depends on how big the skew is: at one degree it is "
+        "the gyro's, %.2f against %.2f, and from two degrees up it is the accelerometer's, %.2f against "
+        "%.2f at two and %.2f against %.2f at %.1f - so the crossing is somewhere near a degree and a "
+        "half and the gap widens with the skew. Past it, the sensor the matrix is not applied to is the "
+        "one that costs the most." % (
+            gyro_comp[-1], gyro_noint[-1], last["skew_deg"],
+            first["complementary_max_deg"], first["no_integral_max_deg"],
+            last["gyro_skew_integral_deg"], last["complementary_max_deg"],
+            last["no_integral_max_deg"], last["skew_deg"], last["integral_max_deg"],
+            [r for r in rows if r["skew_deg"] == 1.0][0]["gyro_skew_integral_deg"],
+            [r for r in rows if r["skew_deg"] == 1.0][0]["integral_max_deg"],
+            [r for r in rows if r["skew_deg"] == 2.0][0]["integral_max_deg"],
+            [r for r in rows if r["skew_deg"] == 2.0][0]["gyro_skew_integral_deg"],
+            last["integral_max_deg"], last["gyro_skew_integral_deg"], last["skew_deg"]), width=92))
+    return "\n".join(lines)
+
+
 def scale_static_control(scale_pct=0.02):
     """The same error on a platform that is not turning: nothing to multiply, nothing to see."""
     traj = motion.TRAJECTORIES["static"]
@@ -856,7 +954,7 @@ README_BLOCKS = ("errors", "noise", "bias", "bias_estimate", "linear_accel", "ac
                  "gate_control", "hard_iron", "scale", "jitter", "drops", "delay", "corr_jitter",
                  "clock", "clock_closed", "delay_jitter", "skew", "soft_iron", "soft_iron_rotation",
                  "misalignment", "misalignment_static", "mount_drift", "third_source",
-                 "heading_tilt", "reference_error", "declination")
+                 "heading_tilt", "reference_error", "declination", "accel_skew")
 
 #: what ``replace_block`` was actually asked to write this run, so ``main`` can be checked against
 #: the list above rather than against its own intentions
@@ -928,6 +1026,9 @@ def main():
     skew = skew_case()
     data["skew"] = skew
     replace_block(README, "skew", skew_markdown(skew))
+    askew = accel_skew_rows()
+    data["accel_skew"] = askew
+    replace_block(README, "accel_skew", accel_skew_markdown(askew))
     soft = sensors.soft_iron_rows()
     soft_rot = sensors.soft_iron_rotation_rows()
     htilt = sensors.heading_tilt_rows()

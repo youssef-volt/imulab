@@ -526,8 +526,13 @@ heading, not a cleverer filter.
   mounting angle itself, to six decimals. A non-orthogonal calibration is in now (`gyro_calibration`,
   the section below): the matrix splits into a rotation and a stretch, and at a 5 degree axis skew it
   costs Mahony's integral 29.68 degrees against the 34.88 the rotation half costs on its own, so the
-  two do not add and the phrase "non-orthogonal" is not a size. What that model still does not have is
-  a separate matrix per sensor. A mounting that changes with temperature is in now (`misalignment_drift_dps`,
+  two do not add and the phrase "non-orthogonal" is not a size. A matrix per sensor is in now
+  (`accel_skew_rows`, the section above): the block's matrix applied to the accelerometer as well skews
+  the gravity it reports, and above about a degree and a half of skew that half is the dearer one - at 5 degrees the
+  complementary filter goes from 6.12 to 9.79 and Mahony's integral from 2.13 to 38.89, against the 6.21
+  and 29.68 the same skew on the gyro costs - because a distorted reference is integrated by the one
+  estimator that has an integral. What is still absent is a matrix whose two halves are separately calibrated: this applies
+  one matrix twice, which is the failure mode and not the fix. A mounting that changes with temperature is in now (`misalignment_drift_dps`,
   the section below): at 0.02 deg/s it costs nothing - every estimator follows a slow mount, because
   all three take their tilt from the accelerometer - and at 0.2 deg/s it takes Mahony's advantage over
   the complementary filter from a factor of 2.9 to 1.2, so the same bias state is spent again.
@@ -1008,6 +1013,45 @@ rotation and the stretch reported separately because they do not add. What is st
 per-sensor matrix - this one matrix is shared by every gyro - and a calibration that drifts with
 temperature.
 
+## The matrix the accelerometer did not need
+
+The non-orthogonal section above ends by saying what its model does not have: "a separate matrix per
+sensor". A block calibration is one matrix, and the gyro is not the only sensor in it. Apply that matrix
+to the accelerometer as well and the gravity it reports is skewed, and the skew is the accelerometer's
+own - the sensor the block's matrix was never the right one for. The difference between the two halves is
+not one of size. A skew on the gyro is a stretch of the rate, and the estimators that level on the
+accelerometer barely notice it; a skew on the accelerometer is a distortion of the reference they are
+levelling on, and the estimator that carries an integral integrates it.
+
+<!-- accel_skew:start -->
+| the block's skew, on the accelerometer | complementary, max tilt error | Mahony without the integral | Mahony with it | the same skew on the gyro, with the integral | what the integral costs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.0 deg | 6.12 deg | 6.10 deg | 2.13 deg | 2.13 deg | -3.96 deg |
+| 1.0 deg | 6.52 deg | 6.45 deg | 6.13 deg | 6.44 deg | -0.32 deg |
+| 2.0 deg | 7.14 deg | 7.07 deg | 13.42 deg | 12.25 deg | +6.35 deg |
+| 5.0 deg | 9.79 deg | 9.78 deg | 38.89 deg | 29.68 deg | +29.11 deg |
+
+The zero row is the control and it is the clean run: 6.12 degrees on the complementary
+filter, 6.10 on Mahony without its integral and 2.13 with it, which is the table above's own
+first row. One degree of the block's skew on the accelerometer takes that advantage away -
+6.13 against 6.45 - and two degrees reverses it, 13.42 against 7.07, so the estimator that
+beats the others on a gyro bias is the one a distorted gravity reference ruins. At 5.0
+degrees it is 38.89 against 9.78.
+
+The two halves of a block calibration do not fail the same way, and the half a shared matrix
+leaves out is the dearer one. A skew on the gyro is a stretch of the rate: the estimators
+that level on the accelerometer barely move - 6.21 and 6.19 at 5.0 degrees against the clean
+6.12 and 6.10 - and the integral pays for it, 29.68, because it learns a bias from a rate
+that is wrong in a way no bias absorbs. A skew on the accelerometer is a distortion of the
+reference itself: everything moves (9.79 and 9.78 at the same 5.0 degrees) and the integral
+moves furthest, 38.89, because it integrates an error the platform's own rotation keeps
+turning into a bias that is not there. Which half is dearer depends on how big the skew is:
+at one degree it is the gyro's, 6.44 against 6.13, and from two degrees up it is the
+accelerometer's, 13.42 against 12.25 at two and 38.89 against 29.68 at 5.0 - so the crossing
+is somewhere near a degree and a half and the gap widens with the skew. Past it, the sensor
+the matrix is not applied to is the one that costs the most.
+<!-- accel_skew:end -->
+
 ## A mounting angle that creeps, which is a warm-up and not a bias
 
 The Limits name this and leave it out: a mounting that changes with temperature. The section above
@@ -1050,7 +1094,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 158 checks
+python3 tests/test_imulab.py     # 164 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a
