@@ -556,9 +556,11 @@ check("the estimators without an integral move less than the one with it, at eve
 check("the README quotes the accelerometer-skew table and the paragraphs that read it",
       bench.accel_skew_markdown(_askew) in readme)
 
-# the count check is the last thing in the file, so a check added anywhere above it is counted
-check("the README states the number of checks this file actually runs",
-      ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
+# the count check is the last thing in the file, so a check added anywhere above it is counted -
+# and it reads every count the README states, not one string, so a second one cannot go stale
+_quoted = [int(m) for m in re.findall(r"(\d+) checks", readme)]
+check("every count of checks the README states is the number this file actually runs",
+      bool(_quoted) and all(q == ran[0] + 1 for q in _quoted), _quoted)
 
 print("all %d checks passed" % ran[0])
 
