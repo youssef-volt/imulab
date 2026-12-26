@@ -559,6 +559,18 @@ check("the README quotes the accelerometer-skew table and the paragraphs that re
 # the count check is the last thing in the file, so a check added anywhere above it is counted -
 # and it reads every count the README states, not one string, so a second one cannot go stale
 _quoted = [int(m) for m in re.findall(r"(\d+) checks", readme)]
+#: a claim test: a sentence that says a thing is absent and then cites the section that prices it is
+#: an edit that cut the sentence in half. This is the defect the Limits carried until 26 December, when
+#: the declination section was described as both missing and priced in the same breath.
+_limits = re.search(r"^## Limits\n(.*?)(?=^## |\Z)",
+                    open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                      "README.md")).read(), re.S | re.M).group(1)
+_contradictions = [x.strip()[:90] for x in re.split(r"(?<=\.)\s+", _limits.replace("\n", " "))
+                   if re.search(r"still absent|still missing|is missing|not modelled", x, re.I)
+                   and re.search(r"priced in the section|is in now|priced now", x, re.I)]
+check("no Limits sentence says a thing is absent and then cites the section that prices it",
+      not _contradictions, _contradictions)
+
 check("every count of checks the README states is the number this file actually runs",
       bool(_quoted) and all(q == ran[0] + 1 for q in _quoted), _quoted)
 

@@ -581,14 +581,14 @@ heading, not a cleverer filter.
   is now priced is tilt-dependent error (`heading_tilt_rows`, the section above): the heading inherits
   the tilt estimate's error times the tangent of the field's inclination, so at this site's 60 degrees
   a 2 degree tilt error is 3.46 degrees of heading, at 80 degrees it is 11.20, and at the equator it is
-  zero to every decimal - which makes a heading error quoted without an inclination not a number. What
+  zero to every decimal - which makes a heading error quoted without an inclination not a number.
   The reference itself is in now (`reference_error_rows`, the section below): a detector compares the
   measured magnitude against a supplied one, and the reference's own error shifts the blind band by
   its own size - at a 10% reference with a 5% threshold, distortions from 5% to 15% go unflagged, and
-  a distortion equal to the reference's error reads as perfect. What is still absent is a field that
-  is not the reference it is given at all: a site whose field differs in direction, not only in size,
-  is a declination question and not a magnitude one, and it is priced in the section above
-  (`declination_rows`): a reference pointing the wrong way costs exactly its own angle at every tilt
+  a distortion equal to the reference's error reads as perfect. A field that is not the reference at
+  all is in now (`declination_rows`, the section above): a site whose field differs in direction,
+  not only in size, is a declination question and not a magnitude one, and a reference pointing
+  the wrong way costs exactly its own angle at every tilt
   and every inclination, with the field's magnitude and dip unchanged, so nothing in the reading can
   reveal it - only a known heading can.
 - **The accelerometer is assumed to see gravity only.** A moving platform's linear acceleration lands
@@ -1094,7 +1094,7 @@ somebody would have to measure, and nothing in this repository measures anything
 ## Reproduce the checks
 
 ```sh
-python3 tests/test_imulab.py     # 164 checks
+python3 tests/test_imulab.py     # 165 checks
 ```
 
 Every table in this file is compared line by line against the generator's own output by a check, so a
