@@ -5,6 +5,7 @@
   <img alt="deps" src="https://img.shields.io/badge/deps-matplotlib-0b7285?style=flat-square">
   <img alt="attitude" src="https://img.shields.io/badge/attitude-estimators-1f6f43?style=flat-square">
   <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
+  <img alt="ci" src="https://github.com/youssef-volt/imulab/actions/workflows/ci.yml/badge.svg">
 </p>
 
 Attitude estimation, checked against a truth it cannot fake. Three estimators - a gyro integrated on
@@ -20,6 +21,12 @@ python3 tests/test_imulab.py                 # the checks
 The check that these are the numbers the current code produces: clone the repository, run
 `python3 bench.py`, and require `git status` empty. Nothing is cached, so that re-simulates every
 number rather than replaying a saved file.
+
+The workflow in `.github/workflows/ci.yml` runs all three of those on every push. On a runner the
+byte check is split: the README and the page have to come back byte for byte, and `results/bench.json`
+is compared number by number at a relative 1e-9 by `tools/check_committed.py`, which prints the
+largest difference it found - the runner is not the machine the file was written on, and a float that
+moves in its last digits there is a machine, not a wrong number.
 
 ## What is in it
 

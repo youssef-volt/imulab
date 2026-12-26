@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rebuild-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "numpy==2.2.6" "matplotlib==3.10.9"
+      - name: the committed tables and page are what this code produces
+        run: |
+          cp results/bench.json /tmp/committed-bench.json
+          rm -rf results figures docs/index.html
+          python bench.py
+          # the README and the page are text: those have to come back byte for byte, on any machine
+          git status --short -- README.md docs
+          test -z "$(git status --short -- README.md docs)"
+          # the json is floating point and this runner is not the machine the file was written on,
+          # so it is compared number by number and the largest difference is printed
+          python tools/check_committed.py /tmp/committed-bench.json results/bench.json --rtol 1e-9
+      - name: the checks
+        run: python tests/test_imulab.py
